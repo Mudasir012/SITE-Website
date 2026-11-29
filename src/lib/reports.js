@@ -12,7 +12,8 @@
 
 import { supabase } from './supabase.js';
 
-const TEAM_REF = (id) => (id ? `TM-${String(id).replace(/-/g, '').slice(0, 8).toUpperCase()}` : '');
+// Stored team reference comes from the row; this is only a display fallback.
+const TEAM_REF = (id) => (id ? `T-${String(id).replace(/-/g, '').slice(0, 4).toUpperCase()}` : '');
 
 const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
@@ -59,7 +60,8 @@ export async function loadReportData(filters = {}) {
     return {
       ...r,
       team,
-      teamReference: r.team_id ? TEAM_REF(r.team_id) : '',
+      teamReference: r.team_id ? team?.reference || TEAM_REF(r.team_id) : '',
+      reference: r.reference || '',
       ambassadorName: ambassador?.full_name || '',
       ambassadorUniversity: ambassador?.university || '',
       trackTitle: track?.title || r.event_name || r.event_slug || 'Unknown event',
@@ -117,6 +119,7 @@ export function buildMasterReport(data) {
     .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
     .map((row) => ({
       id: row.id,
+      reference: row.reference,
       participant: row.full_name,
       email: row.user_email,
       phone: row.phone,

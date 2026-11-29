@@ -179,7 +179,9 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
         )
       );
 
-      const subject = row.team_id ? `Team ${row.team_reference || row.full_name}` : row.full_name;
+      const subject = row.team_id
+        ? `Team ${row.team_reference || ''}`.trim()
+        : `${row.reference || ''} ${row.full_name}`.trim();
 
       if (finalStatus === 'waitlisted') {
         setNotice(

@@ -37,10 +37,15 @@ CREATE TABLE IF NOT EXISTS public.events (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Human-readable references (see supabase/human-references.sql)
+CREATE SEQUENCE IF NOT EXISTS public.teams_reference_seq;
+CREATE SEQUENCE IF NOT EXISTS public.registrations_reference_seq;
+
 -- 4. Teams Table
 CREATE TABLE IF NOT EXISTS public.teams (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     event_id UUID REFERENCES public.events(id) ON DELETE CASCADE,
+    reference TEXT DEFAULT ('T-' || lpad(nextval('public.teams_reference_seq')::text, 3, '0')),
     name TEXT,
     leader_email TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'endorsed', 'approved', 'rejected', 'waitlisted', 'disqualified')),
@@ -67,6 +72,7 @@ CREATE TABLE IF NOT EXISTS public.registrations (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     event_id UUID REFERENCES public.events(id) ON DELETE RESTRICT,
     team_id UUID REFERENCES public.teams(id) ON DELETE SET NULL,
+    reference TEXT DEFAULT ('P-' || lpad(nextval('public.registrations_reference_seq')::text, 3, '0')),
     full_name TEXT NOT NULL,
     user_email TEXT NOT NULL,
     phone TEXT NOT NULL,

@@ -145,10 +145,10 @@ export default function AdminTeams() {
         backLabel="Back to teams"
         breadcrumb={[
           { label: 'Teams Management', onClick: () => setActiveTeam(null) },
-          { label: activeTeam.reference || activeTeam.name || 'Team' },
+          { label: activeTeam.reference || 'Team' },
         ]}
-        meta={`Track: ${activeTeam.eventTitle} · Team ${activeTeam.id.slice(0, 8).toUpperCase()}`}
-        title={activeTeam.reference || activeTeam.name || 'Team'}
+        meta={`Track: ${activeTeam.eventTitle} · Team ${activeTeam.reference || 'unknown'}`}
+        title={activeTeam.reference || 'Team'}
         subtitle={`${activeTeam.members?.length || 0} enrolled members · leader ${activeTeam.leader_email || '—'}`}
         actions={getStatusBadge(activeTeam.status)}
       >
@@ -202,14 +202,14 @@ export default function AdminTeams() {
               {canDecide ? (
                 <div className="mt-3 space-y-2">
                   <button
-                    onClick={() => handleUpdateStatus(activeTeam.id, 'approved', activeTeam.reference || activeTeam.name)}
+                    onClick={() => handleUpdateStatus(activeTeam.id, 'approved', activeTeam.reference)}
                     className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
                   >
                     <CheckCircle className="h-4 w-4" />
                     Approve team
                   </button>
                   <button
-                    onClick={() => handleUpdateStatus(activeTeam.id, 'disqualified', activeTeam.reference || activeTeam.name)}
+                    onClick={() => handleUpdateStatus(activeTeam.id, 'disqualified', activeTeam.reference)}
                     className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-rose-700"
                   >
                     <XCircle className="h-4 w-4" />
@@ -229,7 +229,7 @@ export default function AdminTeams() {
                 Housekeeping
               </h2>
               <button
-                onClick={() => handleSoftDeleteTeam(activeTeam.id, activeTeam.reference || activeTeam.name)}
+                onClick={() => handleSoftDeleteTeam(activeTeam.id, activeTeam.reference)}
                 className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -320,7 +320,7 @@ export default function AdminTeams() {
                 <div className="flex justify-between items-start gap-2 mb-2">
                   <h3 className="font-bold text-slate-900 text-base tracking-tight flex items-center gap-1.5">
                     <Shield className="w-4 h-4 text-slate-700" />
-                    <span>{tm.reference || tm.name || 'Team'}</span>
+                    <span>{tm.reference || 'Team'}</span>
                   </h3>
                   {getStatusBadge(tm.status)}
                 </div>
@@ -375,7 +375,7 @@ export default function AdminTeams() {
                 <div className="flex items-center gap-1">
                   {tm.status !== 'approved' && (
                     <button
-                      onClick={() => handleUpdateStatus(tm.id, 'approved', tm.reference || tm.name)}
+                      onClick={() => handleUpdateStatus(tm.id, 'approved', tm.reference)}
                       className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors border border-emerald-200"
                       title="Approve Team"
                     >
@@ -384,7 +384,7 @@ export default function AdminTeams() {
                   )}
                   {tm.status !== 'disqualified' && (
                     <button
-                      onClick={() => handleUpdateStatus(tm.id, 'disqualified', tm.reference || tm.name)}
+                      onClick={() => handleUpdateStatus(tm.id, 'disqualified', tm.reference)}
                       className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors border border-rose-200"
                       title="Disqualify Team"
                     >
@@ -392,7 +392,7 @@ export default function AdminTeams() {
                     </button>
                   )}
                   <button
-                    onClick={() => handleSoftDeleteTeam(tm.id, tm.reference || tm.name)}
+                    onClick={() => handleSoftDeleteTeam(tm.id, tm.reference)}
                     className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition-colors"
                     title="Soft Delete"
                   >

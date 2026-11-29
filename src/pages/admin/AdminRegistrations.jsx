@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { adminService } from '../../lib/supabase';
 import { mergeTracks } from '../../lib/tracks';
+import { teamRefFromId, personRef } from '../../lib/references';
 import PagePanel from '../../components/PagePanel.jsx';
 import ConfirmationModal from './ConfirmationModal';
 
@@ -36,6 +37,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [endorsedCount, setEndorsedCount] = useState(0);
+  const [teamRefMap, setTeamRefMap] = useState(() => new Map());
 
   const [selectedIds, setSelectedIds] = useState([]);
   const [activeParticipant, setActiveParticipant] = useState(null);
@@ -53,7 +55,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   const loadData = async () => {
     try {
       setLoading(true);
-      const [regData, trackRows, ambassadorList, pendingEndorsements] = await Promise.all([
+      const [regData, trackRows, ambassadorList, pendingEndorsements, teamRows] = await Promise.all([
         adminService.getRegistrations({
           search,
           status: statusFilter,
@@ -66,6 +68,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
         adminService.getTrackOverrides(),
         adminService.getAmbassadors(),
         adminService.getEndorsedCount().catch(() => 0),
+        adminService.getTeamReferences().catch(() => []),
       ]);
 
       setRegistrations(regData.items);
@@ -74,6 +77,8 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
       setTracks(mergeTracks(trackRows));
       setAmbassadors(ambassadorList);
       setEndorsedCount(pendingEndorsements);
+      // id -> { reference } so team rows can show their T-number.
+      setTeamRefMap(new Map(teamRows.map((t) => [t.id, t])));
       setSelectedIds([]);
     } catch (err) {
       console.error('Error fetching registrations from Supabase:', err);
@@ -251,8 +256,9 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     const canDecide = ['pending', 'endorsed'].includes(activeParticipant.status);
     const isTeamEntry = Boolean(activeParticipant.team_id);
     const teamReference = isTeamEntry
-      ? `TM-${String(activeParticipant.team_id).replace(/-/g, '').slice(0, 8).toUpperCase()}`
+      ? teamRefFromId(teamRefMap, activeParticipant.team_id)
       : null;
+    const participantReference = personRef(activeParticipant);
 
     return (
       <PagePanel
@@ -264,8 +270,8 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
         ]}
         meta={
           teamReference
-            ? `Team ${teamReference} · registration ${activeParticipant.id.slice(0, 8).toUpperCase()}`
-            : `Registration ${activeParticipant.id.slice(0, 8).toUpperCase()}`
+            ? `Team ${teamReference} · participant ${participantReference}`
+            : `Participant ${participantReference}`
         }
         title={teamReference || activeParticipant.full_name}
         subtitle={
@@ -676,9 +682,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900">
-                          {reg.team_id
-                            ? `TM-${String(reg.team_id).replace(/-/g, '').slice(0, 8).toUpperCase()}`
-                            : reg.full_name}
+                          {reg.team_id ? teamRefFromId(teamRefMap, reg.team_id) : reg.full_name}
                         </div>
                         <div className="text-[11px] text-slate-400 font-mono">
                           {reg.team_id ? `${reg.full_name} (lead)` : reg.user_email}

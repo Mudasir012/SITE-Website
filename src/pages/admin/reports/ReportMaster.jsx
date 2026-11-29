@@ -20,6 +20,7 @@ export default function ReportMaster({ result }) {
     if (!term) return result;
     return result.filter((row) =>
       [
+        row.reference,
         row.participant,
         row.email,
         row.phone,
@@ -86,7 +87,14 @@ export default function ReportMaster({ result }) {
               <tr key={row.id} className="align-top hover:bg-slate-50/70">
                 <Td bold>
                   <div className="flex flex-col">
-                    <span>{row.participant}</span>
+                    <span className="flex items-center gap-1.5">
+                      {row.reference && (
+                        <span className="font-mono text-[10px] font-bold text-slate-400">
+                          {row.reference}
+                        </span>
+                      )}
+                      <span>{row.participant}</span>
+                    </span>
                     {row.cnic && (
                       <span className="mt-0.5 font-mono text-[10px] font-normal text-slate-400">
                         {row.cnic}

@@ -134,25 +134,24 @@ export default function RegistrationPanel({ event, onBack }) {
   const isTeam = form.mode === 'team';
   const totalPeople = 1 + members.length;
 
-  // Teams are identified by the system reference returned from the backend.
-  const displayReference = useMemo(() => {
-    if (!reference) return '';
-    if (reference.startsWith('TM-')) return reference;
-    return reference.slice(0, 8).toUpperCase();
-  }, [reference]);
+  // The backend returns a readable reference (T-001 for teams, P-001 for solo).
+  const displayReference = useMemo(() => String(reference || '').trim(), [reference]);
 
   const selectedAmbassador = useMemo(
     () => ambassadors.find((a) => a.referral_code === form.referralCode) || null,
     [ambassadors, form.referralCode]
   );
 
+  // An ambassador belongs to exactly one institution, so only that campus's
+  // ambassadors are offered. No fallback to the full list: choosing an
+  // ambassador from another university would break both the admin's
+  // institution filter and the ambassador's scoped review.
   const availableAmbassadors = useMemo(() => {
-    if (!form.university) return ambassadors;
+    if (!form.university) return [];
     const key = form.university.trim().toLowerCase();
-    const scoped = ambassadors.filter(
+    return ambassadors.filter(
       (a) => String(a.university || '').trim().toLowerCase() === key
     );
-    return scoped.length > 0 ? scoped : ambassadors;
   }, [ambassadors, form.university]);
 
   useEffect(() => {
@@ -226,6 +225,7 @@ export default function RegistrationPanel({ event, onBack }) {
     Object.assign(nextErrors, validatePerson(form, isTeam ? 'Team lead' : 'Your details'));
 
     if (!form.university.trim()) nextErrors.university = 'Select your institution.';
+    if (!form.referralCode) nextErrors.referralCode = 'Select your ambassador.';
 
     if (isTeam) {
       if (totalPeople < minMembers) {
@@ -350,10 +350,11 @@ export default function RegistrationPanel({ event, onBack }) {
               {selectedAmbassador ? (
                 <>
                   <strong className="text-arcade-bone">{selectedAmbassador.full_name}</strong> will
-                  review your entry and confirm your {isTeam ? 'seats' : 'seat'}.{' '}
+                  review your entry first. The CITE committee then confirms your{' '}
+                  {isTeam ? 'seats' : 'seat'}.{' '}
                 </>
               ) : (
-                <>The CITE committee will review your entry. </>
+                <>Your entry is queued for review. </>
               )}
               We will email <span className="text-arcade-bone">{form.email.trim()}</span>
               {isTeam ? ' — the team lead is the point of contact.' : '.'}
@@ -730,18 +731,20 @@ export default function RegistrationPanel({ event, onBack }) {
             </div>
           )}
 
-          {/* Ambassador */}
+          {/* Ambassador — required */}
           <div className="mt-6 border-t border-white/10 pt-5">
             <Field
               id="reg-referralCode"
               label="Select your ambassador"
               icon={Award}
+              required
+              error={errors.referralCode}
               hint={
                 !form.university
                   ? 'Select your institution first to see its ambassadors.'
                   : availableAmbassadors.length === 0
-                    ? 'No approved ambassadors for this institution yet — you can still register directly.'
-                    : 'Optional. The ambassador reviews your entry.'
+                    ? 'No approved ambassador is listed for this institution yet. Contact the CITE team — every entry needs one.'
+                    : 'Required. Your ambassador reviews the entry before the committee confirms it.'
               }
             >
               <select
@@ -750,18 +753,26 @@ export default function RegistrationPanel({ event, onBack }) {
                 onChange={updateField('referralCode')}
                 disabled={optionsLoading || !form.university}
                 style={{ colorScheme: 'dark' }}
-                className={inputClass(false)}
+                aria-invalid={Boolean(errors.referralCode)}
+                aria-describedby={errors.referralCode ? 'reg-referralCode-error' : undefined}
+                className={inputClass(Boolean(errors.referralCode))}
               >
                 <option value="">
                   {optionsLoading
                     ? 'Loading ambassadors…'
                     : form.university
-                      ? 'No ambassador — direct registration'
+                      ? 'Select an ambassador'
                       : 'Select an institution first'}
                 </option>
                 {availableAmbassadors.map((ambassador) => (
                   <option key={ambassador.id} value={ambassador.referral_code}>
-                    {ambassador.full_name} ({ambassador.referral_code})
+                    {[
+                      ambassador.referral_code,
+                      ambassador.full_name,
+                      ambassador.university,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </option>
                 ))}
               </select>

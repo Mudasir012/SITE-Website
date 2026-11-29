@@ -198,14 +198,24 @@ export const publicService = {
       throw new Error('Registration is temporarily unavailable. Please try again shortly.');
     }
 
+    // The RPC reads snake_case keys. The form uses camelCase, so normalise here
+    // rather than in the SQL — one place to reason about, and a caller typo
+    // cannot silently half-work.
+    const toPerson = (person) => ({
+      full_name: String(person?.fullName || '').trim(),
+      email: String(person?.email || '').trim(),
+      phone: person?.phone || '',
+      cnic: person?.cnic || '',
+    });
+
     const { data, error } = await supabase.rpc('register_team_for_event', {
       p_payload: {
         university,
         referral_code: referralCode || null,
         event_slug: eventSlug,
         event_name: eventName,
-        lead,
-        members,
+        lead: toPerson(lead),
+        members: (members || []).map(toPerson),
       },
     });
 
@@ -795,8 +805,7 @@ export const adminService = {
       const tmMembers = memberList.filter(m => m.team_id === t.id);
       return {
         ...t,
-        // Identical derivation to public.team_reference(uuid).
-        reference: `TM-${String(t.id).replace(/-/g, '').slice(0, 8).toUpperCase()}`,
+
         eventTitle: trackTitles.get(t.event_slug) || t.event_slug || 'Track Event',
         members: tmMembers,
         memberCount: tmMembers.length,
@@ -881,6 +890,17 @@ export const adminService = {
   },
 
   // ── Teams (admin) ──
+  /** Lightweight id → reference lookup for team rows in other screens. */
+  async getTeamReferences() {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('teams')
+      .select('id, reference')
+      .is('deleted_at', null);
+    if (error) throw error;
+    return data || [];
+  },
+
   async getTeamMembers(teamId) {
     if (!supabase || !teamId) return [];
     const { data, error } = await supabase
@@ -911,7 +931,6 @@ export const adminService = {
       const roster = members.filter((m) => m.team_id === team.id);
       return {
         ...team,
-        reference: `TM-${String(team.id).replace(/-/g, '').slice(0, 8).toUpperCase()}`,
         members: roster,
         leader: roster.find((m) => m.is_leader) || null,
         memberCount: roster.length,
@@ -983,7 +1002,7 @@ export const adminService = {
     await logAudit(curAdmin?.email, 'UPDATE_TEAM_STATUS', 'team', teamId, {
       status: finalStatus,
       requestedStatus: status,
-      team: `TM-${String(team.id).replace(/-/g, '').slice(0, 8).toUpperCase()}`,
+      team: team.reference || null,
       members: (members || []).length,
     });
 
@@ -1328,7 +1347,7 @@ export const adminService = {
     ]);
 
     const deletedRegs = (regs || []).map(r => ({ ...r, item_type: 'registration', title: `${r.full_name} (${r.user_email})` }));
-    const deletedTeams = (teams || []).map(t => ({ ...t, item_type: 'team', title: `Team TM-${String(t.id).replace(/-/g, '').slice(0, 8).toUpperCase()}` }));
+    const deletedTeams = (teams || []).map(t => ({ ...t, item_type: 'team', title: `Team ${t.reference || 'unknown'}` }));
 
     return [...deletedRegs, ...deletedTeams];
   },

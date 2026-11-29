@@ -51,6 +51,7 @@ export function exportCsv(reportId, result) {
     download(
       `CITE_Registrations_${stamp()}.csv`,
       [
+        'Participant ID',
         'Participant',
         'Email',
         'Phone',
@@ -66,6 +67,7 @@ export function exportCsv(reportId, result) {
         'Registered at',
       ],
       result.map((row) => [
+        row.reference,
         row.participant,
         row.email,
         row.phone,

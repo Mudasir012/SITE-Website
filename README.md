@@ -92,6 +92,24 @@ and normal document scroll.
 Only destructive confirmations still use a small dialog. An approved or rejected
 entry shows a read-only decision summary instead of action buttons.
 
+### Reference numbers
+
+Teams and participants get short, sequential, human-readable references:
+
+| Thing | Format | Example |
+|---|---|---|
+| Team | `T-###` | `T-014` |
+| Participant | `P-###` | `P-037` |
+| Ambassador | referral code (unchanged) | `CITE-D8A3281AE3` |
+
+They are stored columns assigned by a Postgres sequence at insert time
+(`public.teams_reference_seq`, `public.registrations_reference_seq`), so they are
+stable and sortable. Existing rows were backfilled in creation order, meaning
+older records hold the lower numbers.
+
+Ambassador referral codes were deliberately left alone: they are already shared
+publicly, and changing them would break existing links and attribution.
+
 ### Team registrations
 
 The public registration form starts with a **Solo / Team** toggle. Solo entries
