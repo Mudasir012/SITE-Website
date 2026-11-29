@@ -12,6 +12,8 @@ export const event = {
   endDate: '2026-12-12T18:00:00+05:00',
 
   dateLabel: 'December 12, 2026',
+  registrationDeadlineLabel: 'December 6, 2026',
+  prizePool: 'PKR 200,000',
   venue: 'COMSATS University Islamabad, Abbottabad Campus',
   venueShort: 'CUI Abbottabad Campus',
   city: 'Abbottabad, Pakistan',
@@ -32,6 +34,7 @@ export const event = {
     { value: 800, suffix: '+', label: 'Participants' },
     { value: 150, suffix: '+', label: 'Teams' },
     { value: 9, suffix: ' hrs', label: 'Full-Day Competition' },
+    { value: '200,000', prefix: 'PKR ', label: 'Prize Pool' },
   ],
 
   university: {

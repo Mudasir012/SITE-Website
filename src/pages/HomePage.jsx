@@ -448,6 +448,9 @@ function ClosingCTA() {
                   <p className="mt-2 max-w-md font-display text-sm leading-relaxed text-arcade-mute">
                     Open to degree students across Pakistan. Bring a team or find one on campus.
                   </p>
+                  <p className="mt-2 font-display text-xs font-bold uppercase tracking-[0.14em] text-arcade-bone/80">
+                    Registration closes {event.registrationDeadlineLabel} · Prize pool {event.prizePool}
+                  </p>
                 </div>
                 <TicketLink href={event.registrationUrl} className="shrink-0">
                   Register as an Ambassador

@@ -248,7 +248,7 @@ export default function AboutPage({ onNavigate }) {
       {/* Stats */}
       <section className="bg-arcade-coal py-20 sm:py-24">
         <div className="wrap">
-          <div className="grid grid-cols-2 gap-px border border-white/10 bg-white/10 md:grid-cols-3">
+          <div className="grid grid-cols-2 gap-px border border-white/10 bg-white/10 lg:grid-cols-4">
             {event.stats.map(({ value, prefix = '', suffix = '', label }, index) => (
               <Reveal key={label} className="bg-arcade-ink p-7 text-center sm:p-9" delay={index * 0.08}>
                 <p className="font-display text-4xl font-bold tracking-[-0.05em] text-arcade-violet sm:text-5xl">
