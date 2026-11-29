@@ -37,6 +37,16 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
   const trackOpen = !isStall && registrationOpen && (item?.registrationOpen !== false);
   const canRegister = trackOpen;
 
+  // The badge must describe the live state, not a shipped placeholder. Stalls
+  // never register, so they say so instead of looking like a closed event.
+  const statusLabel = isStall
+    ? 'Open showcase'
+    : canRegister
+      ? 'Registration open'
+      : tracksLoading
+        ? 'Checking registration'
+        : 'Registration closed';
+
   const openRegistration = () => {
     if (canRegister) onNavigate('event', `/tracks/${slug}/register`);
   };
@@ -173,7 +183,7 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
                 {item.category}
               </span>
               <span className="border border-arcade-lime/50 bg-arcade-lime/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-arcade-lime">
-                {item.status}
+                {statusLabel}
               </span>
               <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-arcade-mute">
                 ID: {item.eventCode}
@@ -356,7 +366,7 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
                   Registration
                 </p>
                 <p className="mt-2 text-lg font-bold uppercase text-arcade-bone">
-                  {item.status}
+                  {statusLabel}
                 </p>
                 <p className="mt-2 text-xs leading-relaxed text-arcade-mute">
                   {isStall

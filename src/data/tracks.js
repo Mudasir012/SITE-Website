@@ -6,7 +6,6 @@ const photo = (id) =>
   `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=600&h=600&fit=crop`;
 
 const sharedInfo = {
-  status: 'Registrations Opening Soon',
   fee: 'To be announced',
   prize: 'To be announced',
   winnerPrize: 'To be announced',
