@@ -58,6 +58,7 @@ export function mergeTrack(staticTrack, override) {
   if (!override) {
     return {
       ...staticTrack,
+      kind: staticTrack.kind || 'competition',
       registrationOpen: true,
       startDate: null,
       endDate: null,
@@ -72,6 +73,7 @@ export function mergeTrack(staticTrack, override) {
 
   return {
     ...staticTrack,
+    kind: override.kind || staticTrack.kind || 'competition',
     name: firstFilled(override.title, staticTrack.name),
     category: firstFilled(override.category, staticTrack.category),
     description: firstFilled(override.description, staticTrack.description),

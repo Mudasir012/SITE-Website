@@ -242,6 +242,8 @@ export const competitionCategories = [
         slug: 'gta-6',
         fee: 'PKR 500 / team',
         name: 'GTA 6',
+        // An exhibition stall, not a competition — no registration.
+        kind: 'stall',
         image: photo(15393003),
         teamSize: 'Solo',
         roles: ['Player'],
@@ -404,6 +406,8 @@ export const competitionCategories = [
         slug: 'auto-show',
         fee: 'PKR 1,000 / car',
         name: 'Auto Show',
+        // An exhibition stall, not a competition — no registration.
+        kind: 'stall',
         image: photo(40206185),
         teamSize: 'Vehicle Entry',
         roles: ['Owner / Exhibitor'],

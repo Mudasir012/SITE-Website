@@ -9,6 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Store,
   ToggleLeft,
   ToggleRight,
   Users,
@@ -42,6 +43,7 @@ const EMPTY_FORM = {
   eligibility: '',
   rules: '',
   registration_open: true,
+  kind: 'competition',
 };
 
 const toInputDate = (value) => {
@@ -209,6 +211,7 @@ export default function AdminTracks() {
       eligibility: track.eligibility || '',
       rules: Array.isArray(track.rules) ? track.rules.join('\n') : '',
       registration_open: track.registrationOpen !== false,
+      kind: track.kind || 'competition',
     });
   };
 
@@ -312,7 +315,10 @@ export default function AdminTracks() {
         payload[key] = value;
       });
 
-      payload.registration_open = formData.registration_open;
+      // A stall never registers, regardless of what the toggle says.
+      payload.kind = formData.kind;
+      payload.registration_open =
+        formData.kind === 'stall' ? false : formData.registration_open;
 
       await adminService.saveTrackOverride(editingSlug, payload);
       setNotice('Track details saved. The public event page is updated.');
@@ -686,29 +692,90 @@ export default function AdminTracks() {
               />
             </div>
 
+            {/* Entry type: competitions register, stalls are on-spot only. */}
             <div className="md:col-span-2">
-              <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <span className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Entry type
+              </span>
+              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-300 bg-slate-300">
+                {[
+                  {
+                    value: 'competition',
+                    label: 'Competition',
+                    note: 'Participants register online',
+                  },
+                  {
+                    value: 'stall',
+                    label: 'Stall / On-spot',
+                    note: 'No registration — walk-up only',
+                  },
+                ].map((option) => {
+                  const active = formData.kind === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          kind: option.value,
+                          // A stall never takes registrations.
+                          registration_open:
+                            option.value === 'stall' ? false : prev.registration_open,
+                        }))
+                      }
+                      aria-pressed={active}
+                      className={`flex flex-col items-start gap-0.5 px-4 py-3 text-left transition-colors ${
+                        active
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="text-xs font-bold">{option.label}</span>
+                      <span
+                        className={`text-[10px] ${
+                          active ? 'text-white/70' : 'text-slate-500'
+                        }`}
+                      >
+                        {option.note}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="md:col-span-2">
+              <label
+                className={`flex items-center justify-between gap-4 rounded-xl border p-3.5 ${
+                  formData.kind === 'stall'
+                    ? 'border-slate-200 bg-slate-100 opacity-60'
+                    : 'border-slate-200 bg-slate-50'
+                }`}
+              >
                 <span>
                   <span className="block text-xs font-bold uppercase text-slate-700">
                     Registration Open
                   </span>
                   <span className="mt-0.5 block text-[10px] text-slate-500">
-                    Closing this hides the Register button for this track even while global
-                    registration is open.
+                    {formData.kind === 'stall'
+                      ? 'Not applicable — this is an on-spot stall, so online registration stays off.'
+                      : 'Closing this hides the Register button for this track even while global registration is open.'}
                   </span>
                 </span>
                 <button
                   type="button"
+                  disabled={formData.kind === 'stall'}
                   onClick={() =>
                     setFormData((prev) => ({ ...prev, registration_open: !prev.registration_open }))
                   }
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all ${
-                    formData.registration_open
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all disabled:cursor-not-allowed ${
+                    formData.registration_open && formData.kind !== 'stall'
                       ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
                       : 'border border-rose-200 bg-rose-50 text-rose-800'
                   }`}
                 >
-                  {formData.registration_open ? (
+                  {formData.registration_open && formData.kind !== 'stall' ? (
                     <>
                       <CheckCircle className="h-3.5 w-3.5" /> OPEN
                     </>
@@ -934,27 +1001,37 @@ export default function AdminTracks() {
                           Edited
                         </span>
                       )}
-                      <button
-                        onClick={() => handleToggleOpen(track)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all shadow-sm ${
-                          isOpen
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'
-                        }`}
-                        title="Toggle registration for this track"
-                      >
-                        {isOpen ? (
-                          <>
-                            <ToggleRight className="h-4 w-4 text-emerald-600" />
-                            <span>OPEN</span>
-                          </>
-                        ) : (
-                          <>
-                            <ToggleLeft className="h-4 w-4 text-rose-600" />
-                            <span>CLOSED</span>
-                          </>
-                        )}
-                      </button>
+                      {track.kind === 'stall' ? (
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-xs font-bold text-violet-800"
+                          title="On-spot stall — no online registration"
+                        >
+                          <Store className="h-4 w-4 text-violet-600" />
+                          <span>STALL</span>
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => handleToggleOpen(track)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all shadow-sm ${
+                            isOpen
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+                              : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'
+                          }`}
+                          title="Toggle registration for this track"
+                        >
+                          {isOpen ? (
+                            <>
+                              <ToggleRight className="h-4 w-4 text-emerald-600" />
+                              <span>OPEN</span>
+                            </>
+                          ) : (
+                            <>
+                              <ToggleLeft className="h-4 w-4 text-rose-600" />
+                              <span>CLOSED</span>
+                            </>
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
 
