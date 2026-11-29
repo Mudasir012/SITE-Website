@@ -42,7 +42,7 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'AI ML',
         image: photo(8294605),
-        teamSize: '1 – 3 members',
+        teamSize: '2 – 3 members',
         roles: ['ML Engineer', 'Data Scientist', 'Presenter'],
         description:
           'Build, train, and evaluate machine learning or AI solutions against a real-world dataset released on spot. Teams are judged on model accuracy, feature engineering, interpretability, and practical deployment.',
@@ -59,7 +59,7 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'On-Spot Programming',
         image: photo(34803985),
-        teamSize: '1 – 3 members',
+        teamSize: '1 – 2 members',
         roles: ['Algorithmist', 'Coder', 'Debugger'],
         description:
           'A high-pressure competitive programming showdown testing algorithmic thinking, data structures, and speed. Solve a curated set of multi-difficulty problems before the clock runs out.',
@@ -78,7 +78,7 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'Web Development',
         image: photo(326514),
-        teamSize: '1 – 3 members',
+        teamSize: '2 – 3 members',
         roles: ['Frontend Developer', 'Backend Developer', 'UI Designer'],
         description:
           'Design and ship a responsive, functional web application around the announced competition theme. Clean architecture, accessibility, responsiveness, and working features matter most.',
@@ -96,17 +96,17 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'Mobile Application Development',
         image: photo(3471423),
-        teamSize: '1 – 3 members',
+        teamSize: '2 – 3 members',
         roles: ['Designer', 'Mobile Developer'],
         description:
           'The ultimate battleground for mobile builders. Participants design, develop, and present a functional Android or cross-platform mobile application tailored to the given theme.',
         breakdown: csBreakdown,
         rules: [
-          'Preliminary proposal outlines teams of 2-3 members presenting a functional mobile app (Flutter, Android, or approved frameworks) in a 5-7 minute demo + Q&A. Full official rules are pending confirmation.',
-          'Task & Deliverables: The mobile app challenge and time limit will be announced at the start. Teams must submit a working application along with project source files in the announced format.',
-          'Hardware & Test Devices: Bring your own laptops with mobile SDKs/emulators pre-installed, plus a personal Android or iOS device for live testing and final demonstration. Mobile phones may only be used for application testing.',
-          'Resources & AI Guidance: Online documentation and tutorials are permitted. AI tools may be used for guidance only; all core application logic must be written or significantly modified by the team, and members must be able to explain their code.',
-          'Evaluation Criteria (100 Marks): Functional Completeness (35), User Experience & Interface Design (25), Technical Execution & Stability (20), Originality (10), Live Demonstration (10).',
+          'Overview & Team Size: Inter-university and campus technical competition in teams of 2-3 members, challenging participants to build and showcase practical, innovative mobile solutions to real-world problems.',
+          'Supported Technologies & Deliverable: Applications may be built with Flutter, Android development technologies, or other approved frameworks. Teams must present and demonstrate a functional mobile application and submit pre-event registration and project information as required.',
+          'Pitch, Demo & Q&A: Each team delivers a live demonstration and explanation of the app’s purpose, features, technology stack, and practical value in 5-7 minutes, followed by a Q&A session with the judges.',
+          'Awards & Conduct: Trophies/prizes and certificates are awarded for First, Second, and Third place. Participants must follow venue, equipment, and organizer instructions; judging panels’ decisions are final.',
+          'Evaluation Criteria (100%): Functionality and Implementation 25%, Innovation and Originality 20%, UI/UX and User Experience 20%, Problem-Solving and Practical Value 20%, Presentation and Explanation 15%.',
         ],
       },
       {
@@ -114,7 +114,7 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'UI/UX Design',
         image: photo(196646),
-        teamSize: '1 – 2 members',
+        teamSize: '2 – 2 members',
         roles: ['UX Researcher', 'UI Designer'],
         description:
           'Craft intuitive user flows, wireframes, and high-fidelity interactive prototypes for a real product brief revealed on event day. Clarity, usability, and visual polish take center stage.',
@@ -140,14 +140,14 @@ export const competitionCategories = [
         fee: 'PKR 1,000 / person',
         name: 'Poster Designing',
         image: photo(6620960),
-        teamSize: '1 – 2 members',
+        teamSize: 'Individual',
         roles: ['Graphic Designer', 'Visual Storyteller'],
         description:
           'Translate a technical or social theme into a striking, print-ready visual poster within the competition window. Evaluated on typography, composition, originality, and message clarity.',
         breakdown: csBreakdown,
         rules: [
           'Format & Schedule: Individual, on-spot competition at the Computer Lab (proposed 09:00 AM to 02:30 PM, with 2 hours of active design time after the technology-linked theme is announced). Teams are not permitted. Participants must bring a student ID card and a laptop with their preferred design software ready.',
-          'Specs & Deliverables: Original poster sized A3 portrait (297 x 420 mm) at 150 DPI, submitted in both PNG and PDF formats before the deadline (late files are not judged). Entries must display CITE 2026 and the IET Robotics Club logo (provided at the start).',
+          'Specs & Deliverables: Original poster sized A3 portrait (297 x 420 mm) at 150 DPI, submitted in both PNG and PDF formats before the deadline (late files are not judged). Entries must display CITE 2026 logo.',
           'Originality, Tools & Conduct: All work must be created during the competition window; pre-made designs or existing projects result in disqualification. Any design software (such as Photoshop, Illustrator, Canva, Figma, or CorelDRAW) and open-licence images, icons, or fonts are allowed, but full AI-generated images or designs are prohibited. Content must avoid political, religious, offensive, or privacy-violating material, and files are anonymized with entry numbers prior to judging.',
           'Judging Criteria (100 Marks): Each entry is scored out of 100 by a three-member panel (averaged across judges): Creativity and originality 30, Relevance to the theme 25, Layout and composition 20, Colour and typography 15, Overall message and impact 10.',
           'Tie-Breaker & Decisions: Ties are broken by the higher score in Creativity and originality. Judges’ decisions are final; any concerns should be raised politely with the organizing committee on the same day.',
@@ -158,7 +158,7 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'Tech Quiz',
         image: photo(5428833),
-        teamSize: '1 – 2 members',
+        teamSize: '3 – 3 members',
         roles: ['Quizzer', 'CS Generalist'],
         description:
           'A fast-paced multi-round trivia and logic challenge covering computer science fundamentals, programming, cybersecurity, tech history, and emerging industry trends.',
@@ -186,7 +186,7 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'Idea Pitching',
         image: photo(7653999),
-        teamSize: '1 – 4 members',
+        teamSize: '1 – 3 members',
         roles: ['Product Lead', 'Business Strategist', 'Tech Architect'],
         description:
           'Pitch a tech-driven startup or social innovation idea to a panel of industry mentors and faculty judges. Prove the problem, market fit, technical feasibility, and execution roadmap.',
@@ -207,9 +207,9 @@ export const competitionCategories = [
       {
         slug: 'reel-making',
         fee: 'PKR 1,500 / team',
-        name: 'Reel Making',
+        name: 'Thematic Reel Making',
         image: photo(29043650),
-        teamSize: '1 – 3 members',
+        teamSize: '2 – 3 members',
         roles: ['Director', 'Videographer', 'Editor'],
         description:
           'Capture the energy, stories, and behind-the-scenes moments of CITE 2026 in a crisp vertical short-form video edited and delivered before the closing showcase.',
@@ -239,8 +239,8 @@ export const competitionCategories = [
     events: [
       {
         slug: 'gta-6',
-        fee: 'PKR 500 / team',
-        name: 'GTA 6',
+        fee: 'PKR 500 / person',
+        name: 'GTA VI Showdown',
         // An exhibition stall, not a competition — no registration.
         kind: 'stall',
         image: photo(15393003),
@@ -261,14 +261,14 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'Baby Shark',
         image: photo(32370584),
-        teamSize: '2 – 4 members',
+        teamSize: '2 – 3 members',
         roles: ['Team Player', 'Strategist'],
         description:
           'A high-energy campus fun-arena challenge packed with quick reflexes, team coordination, and surprise mini-games designed to keep the crowd cheering.',
         breakdown: gamingBreakdown,
         rules: [
           'Concept & Evaluation: Teams develop and pitch an intentionally impractical, unconventional, or fictional business idea in a convincing, professional manner. Rather than real-world feasibility, judging focuses on creativity, storytelling, communication, persuasion, strategic framing, teamwork, and adaptability.',
-          'Pre-Event Idea Submission: Teams must submit a brief description of their idea at least one week prior to the event for review. Submissions must be appropriate, respectful, and aligned with university and NASCON guidelines; inappropriate concepts may be rejected.',
+          'Pre-Event Idea Submission: Teams must submit a brief description of their idea at least two days prior to the event for review. Submissions must be appropriate, respectful, and aligned with university and CITE guidelines; inappropriate concepts may be rejected.',
           'Visual Aids, Props & Participation: Only limited visual aids (either one slide deck or one poster) and safe props are permitted. All team members should actively participate in the presentation, and teams must strictly follow allotted time limits.',
           'Conduct, Decisions & Fees: Presentations must remain respectful and appropriate; offensive or inappropriate content results in disqualification. Judges’ decisions are final and binding, and registration fees are non-refundable, including in cases of disqualification or technical issues beyond the organizers’ control.',
         ],
@@ -278,7 +278,7 @@ export const competitionCategories = [
         fee: 'PKR 500 / player',
         name: 'Mafia Wars',
         image: photo(4691567),
-        teamSize: 'Solo',
+        teamSize: 'Solo (10 players per round)',
         roles: ['Detective', 'Strategist', 'Bluffer'],
         description:
           'Outwit, persuade, and survive in CITE’s live social-deduction arena. Read the room, form alliances, and uncover the hidden Mafia before your team is eliminated.',
@@ -303,7 +303,7 @@ export const competitionCategories = [
       {
         slug: 'english-debate',
         fee: 'PKR 1,000 / team',
-        name: 'English Debate',
+        name: 'Parliamentary Debates',
         image: photo(6950207),
         teamSize: '1 – 2 members',
         roles: ['Speaker', 'Rebuttalist'],
@@ -328,7 +328,7 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'Mind over Matter',
         image: photo(6599554),
-        teamSize: '1 – 2 members',
+        teamSize: '2 – 4 players',
         roles: ['Puzzle Solver', 'Lateral Thinker'],
         description:
           'A brain-bending gauntlet of logic puzzles, riddles, pattern recognition, and lateral-thinking challenges that reward sharp observation and calm problem solving.',
@@ -363,7 +363,7 @@ export const competitionCategories = [
         breakdown: gamingBreakdown,
         rules: [
           'Tournament Format: 16 squads (4 players per squad; 64 players total) compete together across 4 matches (4 rooms) in Squad TPP mode. Maps: Erangel, Miramar, Rondo, Erangel.',
-          'Scoring System: Total Score = Placement Points + Elimination Points (1 point per elimination).',
+          'Scoring System: Total Score = Placement Points + Elimination Points (1 point per elimination). Placement points: 1st 10, 2nd 6, 3rd 5, 4th 4, 5th 3, 6th 2, 7th-8th 1.',
           'Match Rules: Only registered players may participate (no unauthorized substitutes). Hacks, cheats, teaming, and sharing room credentials with unregistered players are strictly prohibited. Matches continue if a player disconnects unless announced otherwise. Score disputes must be reported within 5 minutes of result posting.',
         ],
       },
@@ -396,7 +396,7 @@ export const competitionCategories = [
         breakdown: gamingBreakdown,
         rules: [
           'Tournament Format: The tournament will be played online in a 1 vs 1 knockout format: the winner advances, and the loser is eliminated. The bracket and match schedule will be decided by a random draw and shared in the official WhatsApp group. Only registered participants may play, using their own account and device. No substitutions after registration closes.',
-          'Match Settings: Matches will be played as Online Friendlies on the game version and platform announced by the Event Leads. 6 minutes per half, Normal game speed, default rules. Any club or national team may be used; no Ultimate Team squads. Players must add each other and start the match themselves at the scheduled time.',
+          'Match Settings: Matches will be played as Online Friendlies on the game version and platform announced by the Event Leads. 4 minutes per half, Normal game speed, default rules. Any club or national team may be used; no Ultimate Team squads. Players must add each other and start the match themselves at the scheduled time.',
           'Match Rules: If a match is drawn, Extra Time followed by a Penalty Shoot-out will decide the winner. If a player disconnects, the remaining time will be replayed and goals already scored will carry over. Lag is not a valid reason for a rematch. Deliberately disconnecting or quitting a match will result in a forfeit. The winner must send a screenshot of the final score to the Organizers within 10 minutes of the match.',
           'Conduct and Attendance: A player who is not online within 10 minutes of the scheduled time will lose by walkover. Abusive messages, cheating, glitch exploiting, or playing from another person’s account may lead to a forfeit or disqualification. Disputes must be reported to the Organizers with proof (screenshot or recording). The decision of the Event Leads will be final.',
         ],
