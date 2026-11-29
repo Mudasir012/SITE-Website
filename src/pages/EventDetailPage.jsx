@@ -31,8 +31,10 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
   }, []);
 
   // A single track can be paused from the admin portal independently of the
-  // global registration switch.
-  const trackOpen = registrationOpen && (item?.registrationOpen !== false);
+  // global registration switch. Stalls are exhibition-only: they have a page
+  // but nobody registers for them.
+  const isStall = item?.kind === 'stall';
+  const trackOpen = !isStall && registrationOpen && (item?.registrationOpen !== false);
   const canRegister = trackOpen;
 
   const openRegistration = () => {
@@ -237,6 +239,8 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
                       aria-hidden="true"
                     />
                   </>
+                ) : isStall ? (
+                     'Exhibition stall — no registration'
                 ) : (
                   'Registration not open'
                 )}
@@ -355,8 +359,9 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
                   {item.status}
                 </p>
                 <p className="mt-2 text-xs leading-relaxed text-arcade-mute">
-                  Reserve your spot for {item.name}. Every entry is reviewed by the CITE organizing
-                  committee before confirmation.
+                  {isStall
+                    ? `${item.name} is an exhibition stall — drop by on event day, no registration needed.`
+                    : `Reserve your spot for ${item.name}. Every entry is reviewed by the CITE organizing committee before confirmation.`}
                 </p>
                 <button
                   type="button"
@@ -376,9 +381,11 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
                         aria-hidden="true"
                       />
                     </>
-                  ) : (
-                    'Registration not open'
-                  )}
+                   ) : isStall ? (
+                      'Exhibition stall — no registration'
+                   ) : (
+                     'Registration not open'
+                   )}
                 </button>
                 <a
                   href={siteEvent.registrationUrl}
