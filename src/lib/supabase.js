@@ -35,6 +35,64 @@ const escapeCsvCell = (value) => {
   return `"${cell.replace(/"/g, '""')}"`;
 };
 
+/**
+ * Turn a typed team reference into every plausible stored form.
+ *
+ * "t1", "T1", "T-001", "t-1" and "001" should all find T-001, so a person does
+ * not have to remember the exact padding. Returns an empty list when the term
+ * is not reference-shaped, so ordinary name searches skip the extra query.
+ */
+function referenceSearchPatterns(term) {
+  const text = String(term || '').trim();
+  const match = text.match(/^([TtPp])?\s*-?\s*(\d{1,4})$/);
+  if (!match) return [];
+
+  const [, rawPrefix, digits] = match;
+  const prefix = rawPrefix ? rawPrefix.toUpperCase() : null;
+  const padded = digits.padStart(3, '0');
+
+  if (prefix) return [`${prefix}-${padded}`];
+  // Unprefixed numbers are ambiguous, so try both kinds.
+  return [`T-${padded}`, `P-${padded}`];
+}
+
+/**
+ * Resolve a search term to team ids. Teams are matched on their stored
+ * reference (T-001) and on the lead's name/email, so "T-001" and "Huzaifa's
+ * team" both work. Registrations only store `team_id`, which is why this has to
+ * happen in a separate query.
+ */
+async function resolveTeamIdsForSearch(searchTerm) {
+  if (!supabase) return [];
+
+  const patterns = referenceSearchPatterns(searchTerm);
+  const clauses = [`leader_email.ilike.%${searchTerm}%`];
+
+  // Exact-ish reference matches, plus loose text matching for partial refs.
+  patterns.forEach((pattern) => clauses.push(`reference.eq.${pattern}`));
+  clauses.push(`reference.ilike.%${searchTerm}%`);
+
+  const { data, error } = await supabase
+    .from('teams')
+    .select('id')
+    .is('deleted_at', null)
+    .or(clauses.join(','))
+    .limit(200);
+
+  if (error) {
+    // A failed lookup must never break the main search.
+    console.warn('Team reference lookup failed:', error.message);
+    return [];
+  }
+
+  return (data || []).map((row) => row.id);
+}
+
+/** True when the term looks like a reference, used by the UI for hints. */
+export function looksLikeReference(term) {
+  return referenceSearchPatterns(term).length > 0;
+}
+
 async function getAdminAccessToken() {
   if (!supabase) return null;
   const {
@@ -645,7 +703,34 @@ export const adminService = {
 
     const searchTerm = safeFilterText(search);
     if (searchTerm) {
-      query = query.or(`full_name.ilike.%${searchTerm}%,user_email.ilike.%${searchTerm}%,university.ilike.%${searchTerm}%,roll_number.ilike.%${searchTerm}%,cnic.ilike.%${searchTerm}%,event_name.ilike.%${searchTerm}%`);
+      // Two-stage search. A team reference (T-001) lives on the teams table, so
+      // it can never match a registration row directly — resolve team ids first,
+      // then include them in the registration filter.
+      const teamIds = await resolveTeamIdsForSearch(searchTerm);
+
+      // "t1", "T-1" and "T-001" should all find T-001, so the padded form is
+      // searched too. Without this only the exact stored string would match.
+      const referenceForms = referenceSearchPatterns(searchTerm);
+
+      const clauses = [
+        `full_name.ilike.%${searchTerm}%`,
+        `user_email.ilike.%${searchTerm}%`,
+        `university.ilike.%${searchTerm}%`,
+        `roll_number.ilike.%${searchTerm}%`,
+        `cnic.ilike.%${searchTerm}%`,
+        `event_name.ilike.%${searchTerm}%`,
+        `reference.ilike.%${searchTerm}%`,
+      ];
+
+      referenceForms.forEach((form) => clauses.push(`reference.ilike.%${form}%`));
+
+      // Only team LEADERS are listed in the table, so a team match resolves to
+      // its lead row rather than every member.
+      if (teamIds.length > 0) {
+        clauses.push(`team_id.in.(${teamIds.join(',')})`);
+      }
+
+      query = query.or(clauses.join(','));
     }
 
     query = query.order(sortBy, { ascending: sortOrder === 'asc' });

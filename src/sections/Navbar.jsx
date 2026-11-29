@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { ArrowUpRight, Download, Menu, X } from 'lucide-react';
 import { event } from '../data/event.js';
 import { prefetchPage } from '../App.jsx';
 
@@ -70,13 +70,12 @@ export default function Navbar({ activePage, onNavigate }) {
           })}
           <li>
             <a
-              href="https://canva.link/3r2n9u37x63ar4d"
-              target="_blank"
-              rel="noopener noreferrer"
+              href={`${import.meta.env.BASE_URL}CITE-2026-Rulebook.pdf`}
+              download="CITE 2026 Rulebook.pdf"
               className={`inline-flex items-center gap-1 border-b-2 border-transparent px-3 py-1.5 text-[13px] font-semibold text-white/70 transition-colors duration-200 hover:text-white ${focusRing}`}
             >
-              Info Booklet
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              Rulebook
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
           </li>
         </ul>
@@ -130,14 +129,13 @@ export default function Navbar({ activePage, onNavigate }) {
             })}
             <li>
               <a
-                href="https://canva.link/3r2n9u37x63ar4d"
-                target="_blank"
-                rel="noopener noreferrer"
+                href={`${import.meta.env.BASE_URL}CITE-2026-Rulebook.pdf`}
+                download="CITE 2026 Rulebook.pdf"
                 onClick={() => setMenuOpen(false)}
                 className={`flex w-full items-center justify-between px-2 py-3 text-left text-sm font-semibold text-white/70 transition-colors hover:text-white ${focusRing}`}
               >
-                Info Booklet
-                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                Rulebook
+                <Download className="h-4 w-4" aria-hidden="true" />
               </a>
             </li>
           </ul>

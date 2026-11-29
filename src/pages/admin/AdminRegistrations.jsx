@@ -501,7 +501,8 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               type="text"
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search name, email, roll..."
+              placeholder="Search name, email, team ID (T-001), participant ID (P-001)…"
+              title="Team and participant reference numbers are searchable"
               className="w-full bg-white border border-slate-200 rounded-xl py-2 pl-9 pr-3 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 shadow-sm transition-all"
             />
           </div>
