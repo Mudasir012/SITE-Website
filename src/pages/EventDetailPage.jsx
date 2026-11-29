@@ -1,34 +1,21 @@
-import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Calendar, Clock, Mail, MapPin, ShieldCheck, Trophy, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { event as siteEvent } from '../data/event.js';
 import { useTracks } from '../lib/tracks.js';
-import { publicService } from '../lib/supabase';
 import RegistrationPanel from '../components/RegistrationPanel.jsx';
 
 export default function EventDetailPage({ slug, onNavigate, mode = 'overview' }) {
   const reduced = useReducedMotion();
   // 'overview' shows the event; 'register' swaps in the in-page form.
   const isRegistering = mode === 'register';
-  const [registrationOpen, setRegistrationOpen] = useState(false);
-  const { getBySlug, loading: tracksLoading } = useTracks();
+  // Tracks and the global registration switch arrive in one parallel request,
+  // so the Register button renders its final state instead of flickering.
+  const {
+    getBySlug,
+    loading: tracksLoading,
+    registrationOpen,
+  } = useTracks();
   const item = getBySlug(slug);
-  // The admin controls the registration window from the portal. Keep the
-  // public button closed unless the setting explicitly says otherwise.
-  useEffect(() => {
-    let active = true;
-    publicService
-      .getSettings()
-      .then((settings) => {
-        if (active) setRegistrationOpen(Boolean(settings?.registration_open));
-      })
-      .catch(() => {
-        if (active) setRegistrationOpen(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // A single track can be paused from the admin portal independently of the
   // global registration switch. Stalls are exhibition-only: they have a page
@@ -37,14 +24,22 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
   const trackOpen = !isStall && registrationOpen && (item?.registrationOpen !== false);
   const canRegister = trackOpen;
 
-  // The badge must describe the live state, not a shipped placeholder. Stalls
-  // never register, so they say so instead of looking like a closed event.
+  // Hide the button only while we genuinely do not know the switch yet. Showing
+  // "Registration not open" first and flipping it a moment later is the flash
+  // this page used to have.
+  const settingsPending = registrationOpen === null;
+  const showButton = isStall || !settingsPending;
+  const buttonLabel = isStall
+    ? 'Exhibition stall — no registration'
+    : canRegister
+      ? 'Register Now'
+      : 'Registration not open';
   const statusLabel = isStall
     ? 'Open showcase'
-    : canRegister
-      ? 'Registration open'
-      : tracksLoading
-        ? 'Checking registration'
+    : settingsPending
+      ? 'Registration status'
+      : canRegister
+        ? 'Registration open'
         : 'Registration closed';
 
   const openRegistration = () => {
@@ -231,30 +226,30 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
-              <button
-                type="button"
-                onClick={openRegistration}
-                disabled={!canRegister}
-                className={
-                  canRegister
-                    ? 'group inline-flex items-center justify-center gap-3 bg-arcade-lime px-6 py-4 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink'
-                    : 'inline-flex cursor-not-allowed items-center justify-center border border-white/20 bg-arcade-coal px-6 py-4 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-mute'
-                }
-              >
-                {canRegister ? (
-                  <>
-                    Register Now
-                    <ArrowUpRight
-                      className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                      aria-hidden="true"
-                    />
-                  </>
-                ) : isStall ? (
-                     'Exhibition stall — no registration'
-                ) : (
-                  'Registration not open'
-                )}
-              </button>
+              {showButton && (
+                <button
+                  type="button"
+                  onClick={openRegistration}
+                  disabled={!canRegister}
+                  className={
+                    canRegister
+                      ? 'group inline-flex items-center justify-center gap-3 bg-arcade-lime px-6 py-4 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink'
+                      : 'inline-flex cursor-not-allowed items-center justify-center border border-white/20 bg-arcade-coal px-6 py-4 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-mute'
+                  }
+                >
+                  {canRegister ? (
+                    <>
+                      {buttonLabel}
+                      <ArrowUpRight
+                        className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                        aria-hidden="true"
+                      />
+                    </>
+                  ) : (
+                    buttonLabel
+                  )}
+                </button>
+              )}
               <span className="font-display text-[10px] font-bold uppercase tracking-[0.16em] text-arcade-mute">
                 Fee: {item.fee}
               </span>
@@ -373,30 +368,30 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
                     ? `${item.name} is an exhibition stall — drop by on event day, no registration needed.`
                     : `Reserve your spot for ${item.name}. Every entry is reviewed by the CITE organizing committee before confirmation.`}
                 </p>
-                <button
-                  type="button"
-                  onClick={openRegistration}
-                  disabled={!canRegister}
-                  className={
-                    canRegister
-                      ? 'group mt-5 inline-flex w-full items-center justify-center gap-2 bg-arcade-lime px-5 py-3.5 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-coal'
-                      : 'mt-5 inline-flex w-full cursor-not-allowed items-center justify-center border border-white/20 bg-arcade-coal px-5 py-3.5 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-mute'
-                  }
-                >
-                  {canRegister ? (
-                    <>
-                      Register Now
-                      <ArrowUpRight
-                        className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                        aria-hidden="true"
-                      />
-                    </>
-                   ) : isStall ? (
-                      'Exhibition stall — no registration'
-                   ) : (
-                     'Registration not open'
-                   )}
-                </button>
+                {showButton && (
+                  <button
+                    type="button"
+                    onClick={openRegistration}
+                    disabled={!canRegister}
+                    className={
+                      canRegister
+                        ? 'group mt-5 inline-flex w-full items-center justify-center gap-2 bg-arcade-lime px-5 py-3.5 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-coal'
+                        : 'mt-5 inline-flex w-full cursor-not-allowed items-center justify-center border border-white/20 bg-arcade-coal px-5 py-3.5 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-mute'
+                    }
+                  >
+                    {canRegister ? (
+                      <>
+                        {buttonLabel}
+                        <ArrowUpRight
+                          className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                          aria-hidden="true"
+                        />
+                      </>
+                    ) : (
+                      buttonLabel
+                    )}
+                  </button>
+                )}
                 <a
                   href={siteEvent.registrationUrl}
                   target="_blank"

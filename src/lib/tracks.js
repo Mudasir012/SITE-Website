@@ -149,33 +149,118 @@ export function customizedFields(override) {
   return changed;
 }
 
-/**
- * Fetch admin overrides once and expose the merged public track list.
- * `getEventBySlug`-style lookups keep working against the merged result.
- */
-export function useTracks() {
-  const [bySlug, setBySlug] = useState(() =>
-    new Map(mergeTracks().map((track) => [track.slug, track]))
-  );
-  const [loading, setLoading] = useState(true);
+const SETTINGS_CACHE_KEY = 'cite:registration_open';
+const SETTINGS_CACHE_TTL_MS = 5 * 60 * 1000;
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
+/**
+ * The registration switch is the only setting the public site needs. Read it
+ * synchronously from the last visit so the Register button renders its final
+ * state on the first paint instead of flashing "Registration not open" while
+ * the request is in flight.
+ */
+function readCachedRegistrationOpen() {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_CACHE_KEY);
+    if (!raw) return null;
+    const { open, savedAt } = JSON.parse(raw);
+    if (typeof open !== 'boolean') return null;
+    if (Date.now() - Number(savedAt) > SETTINGS_CACHE_TTL_MS) return null;
+    return open;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedRegistrationOpen(open) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      SETTINGS_CACHE_KEY,
+      JSON.stringify({ open, savedAt: Date.now() })
+    );
+  } catch {
+    // A blocked or full storage must never break the page.
+  }
+}
+
+/**
+ * One in-flight request shared by every consumer. The public site reads the same
+ * two values on every page, so starting it once at boot means an event page
+ * opened a moment later finds the answer already waiting instead of paying a
+ * cold round trip after its button renders.
+ */
+let publicSnapshot = null;
+
+function loadPublicSnapshot() {
+  if (!publicSnapshot) {
+    publicSnapshot = (async () => {
       // Imported lazily so the public site does not pull the Supabase client
       // into the initial bundle just to read track overrides.
       const { publicService } = await import('./supabase.js');
-      const overrides = await publicService.getTracks();
+      const [overrides, settings] = await Promise.all([
+        publicService.getTracks().catch(() => []),
+        publicService.getSettings().catch(() => null),
+      ]);
+      return { overrides, settings };
+    })().catch(() => {
+      // A failed load must not be cached forever; let the next call retry.
+      publicSnapshot = null;
+      return { overrides: [], settings: null };
+    });
+  }
+  return publicSnapshot;
+}
+
+/** Start the shared request as early as possible; safe to call repeatedly. */
+export function prefetchPublicData() {
+  loadPublicSnapshot();
+}
+
+/**
+ * Fetch admin overrides and the global registration switch together, and expose
+ * the merged public track list. `getEventBySlug`-style lookups keep working
+ * against the merged result.
+ *
+ * Both requests run in parallel straight after the Supabase chunk loads, so the
+ * page needs one round trip rather than two sequential ones.
+ */
+export function useTracks() {
+  const cachedOpen = readCachedRegistrationOpen();
+  const [bySlug, setBySlug] = useState(() =>
+    new Map(mergeTracks().map((track) => [track.slug, track]))
+  );
+  // Unknown until the request settles, unless a recent visit already told us.
+  const [registrationOpen, setRegistrationOpen] = useState(cachedOpen);
+  const [loading, setLoading] = useState(true);
+
+  const reload = useCallback(async () => {
+    // The shipped defaults already render a complete page, so keep them visible
+    // and skip the loading flash on warm navigations.
+    try {
+      const { overrides, settings } = await loadPublicSnapshot();
+
       const merged = mergeTracks(overrides);
       setBySlug(new Map(merged.map((track) => [track.slug, track])));
+
+      if (settings) {
+        const open = Boolean(settings.registration_open);
+        setRegistrationOpen(open);
+        writeCachedRegistrationOpen(open);
+      } else if (cachedOpen === null) {
+        // The switch could not be read and nothing is cached: fall back to the
+        // per-track value so the button still reflects something meaningful.
+        setRegistrationOpen(true);
+      }
     } catch {
       // Public pages must keep rendering the shipped defaults if the override
       // table has not been applied yet.
       setBySlug(new Map(mergeTracks().map((track) => [track.slug, track])));
+      if (cachedOpen === null) setRegistrationOpen(true);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [cachedOpen]);
 
   useEffect(() => {
     reload();
@@ -184,5 +269,5 @@ export function useTracks() {
   const list = Array.from(bySlug.values());
   const getBySlug = useCallback((slug) => bySlug.get(slug) || null, [bySlug]);
 
-  return { tracks: list, getBySlug, loading, reload };
+  return { tracks: list, getBySlug, loading, registrationOpen, reload };
 }

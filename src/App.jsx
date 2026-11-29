@@ -4,6 +4,7 @@ import Navbar from './sections/Navbar.jsx';
 import Footer from './sections/Footer.jsx';
 import PageTransition from './components/PageTransition.jsx';
 import HomePage from './pages/HomePage.jsx';
+import { prefetchPublicData } from './lib/tracks.js';
 
 const pageLoaders = {
   about: () => import('./pages/AboutPage.jsx'),
@@ -15,6 +16,11 @@ const pageLoaders = {
   ambassador: () => import('./pages/ambassador/AmbassadorPortal.jsx'),
   ambassadorSetup: () => import('./pages/ambassador/AmbassadorSetup.jsx'),
 };
+
+// Warm the shared track + registration data as soon as the app module evaluates.
+// Every public page reads it, and waiting until an event page mounts would leave
+// its Register button without a state for a full round trip.
+prefetchPublicData();
 
 const AboutPage = lazy(pageLoaders.about);
 const TracksPage = lazy(pageLoaders.tracks);
