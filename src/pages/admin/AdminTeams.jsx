@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import {
   Shield,
+  Award,
   CheckCircle,
   XCircle,
   AlertTriangle,
@@ -14,6 +15,7 @@ import {
   X
 } from 'lucide-react';
 import { adminService } from '../../lib/supabase';
+import PagePanel from '../../components/PagePanel.jsx';
 import ConfirmationModal from './ConfirmationModal';
 
 export default function AdminTeams() {
@@ -110,6 +112,12 @@ export default function AdminTeams() {
             <CheckCircle className="w-3.5 h-3.5 text-emerald-600" /> Approved
           </span>
         );
+      case 'endorsed':
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-800 border border-sky-200">
+            <Award className="w-3.5 h-3.5 text-sky-600" /> Endorsed by ambassador
+          </span>
+        );
       case 'pending':
         return (
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
@@ -126,6 +134,113 @@ export default function AdminTeams() {
         return <span className="text-xs text-slate-500 font-medium">{status}</span>;
     }
   };
+
+  // ── Team detail (page-in-page, replaces the old modal) ──
+  if (activeTeam) {
+    const canDecide = ['pending', 'endorsed'].includes(activeTeam.status);
+
+    return (
+      <PagePanel
+        onBack={() => setActiveTeam(null)}
+        backLabel="Back to teams"
+        breadcrumb={[
+          { label: 'Teams Management', onClick: () => setActiveTeam(null) },
+          { label: activeTeam.reference || activeTeam.name || 'Team' },
+        ]}
+        meta={`Track: ${activeTeam.eventTitle} · Team ${activeTeam.id.slice(0, 8).toUpperCase()}`}
+        title={activeTeam.reference || activeTeam.name || 'Team'}
+        subtitle={`${activeTeam.members?.length || 0} enrolled members · leader ${activeTeam.leader_email || '—'}`}
+        actions={getStatusBadge(activeTeam.status)}
+      >
+        <div className="grid gap-5 lg:grid-cols-3">
+          <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Enrolled members ({activeTeam.members?.length || 0})
+            </h2>
+
+            <div className="mt-4 space-y-2">
+              {(activeTeam.members || []).length === 0 ? (
+                <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-400">
+                  No members assigned to this team.
+                </p>
+              ) : (
+                activeTeam.members.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                        {m.full_name}
+                        {m.is_leader && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-800">
+                            Leader
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                        {m.user_email} · {m.phone}
+                      </p>
+                    </div>
+
+                    <button
+                      onClick={() => handleRemoveMember(activeTeam.id, m.id, m.full_name)}
+                      className="flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50"
+                    >
+                      <UserMinus className="h-3.5 w-3.5" />
+                      Remove
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <aside className="space-y-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Decision</h2>
+              {canDecide ? (
+                <div className="mt-3 space-y-2">
+                  <button
+                    onClick={() => handleUpdateStatus(activeTeam.id, 'approved', activeTeam.reference || activeTeam.name)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+                  >
+                    <CheckCircle className="h-4 w-4" />
+                    Approve team
+                  </button>
+                  <button
+                    onClick={() => handleUpdateStatus(activeTeam.id, 'disqualified', activeTeam.reference || activeTeam.name)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-rose-700"
+                  >
+                    <XCircle className="h-4 w-4" />
+                    Disqualify team
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-3 text-xs leading-relaxed text-slate-500">
+                  This team is already {activeTeam.status}. Use the row actions in the list to change
+                  it.
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Housekeeping
+              </h2>
+              <button
+                onClick={() => handleSoftDeleteTeam(activeTeam.id, activeTeam.reference || activeTeam.name)}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Move to trash
+              </button>
+            </div>
+          </aside>
+        </div>
+      </PagePanel>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -175,6 +290,7 @@ export default function AdminTeams() {
             >
               <option value="all">All Team Statuses</option>
               <option value="pending">Pending</option>
+              <option value="endorsed">Endorsed by ambassador</option>
               <option value="approved">Approved</option>
               <option value="disqualified">Disqualified</option>
             </select>
@@ -204,7 +320,7 @@ export default function AdminTeams() {
                 <div className="flex justify-between items-start gap-2 mb-2">
                   <h3 className="font-bold text-slate-900 text-base tracking-tight flex items-center gap-1.5">
                     <Shield className="w-4 h-4 text-slate-700" />
-                    <span>{tm.name}</span>
+                    <span>{tm.reference || tm.name || 'Team'}</span>
                   </h3>
                   {getStatusBadge(tm.status)}
                 </div>
@@ -259,7 +375,7 @@ export default function AdminTeams() {
                 <div className="flex items-center gap-1">
                   {tm.status !== 'approved' && (
                     <button
-                      onClick={() => handleUpdateStatus(tm.id, 'approved', tm.name)}
+                      onClick={() => handleUpdateStatus(tm.id, 'approved', tm.reference || tm.name)}
                       className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors border border-emerald-200"
                       title="Approve Team"
                     >
@@ -268,7 +384,7 @@ export default function AdminTeams() {
                   )}
                   {tm.status !== 'disqualified' && (
                     <button
-                      onClick={() => handleUpdateStatus(tm.id, 'disqualified', tm.name)}
+                      onClick={() => handleUpdateStatus(tm.id, 'disqualified', tm.reference || tm.name)}
                       className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors border border-rose-200"
                       title="Disqualify Team"
                     >
@@ -276,7 +392,7 @@ export default function AdminTeams() {
                     </button>
                   )}
                   <button
-                    onClick={() => handleSoftDeleteTeam(tm.id, tm.name)}
+                    onClick={() => handleSoftDeleteTeam(tm.id, tm.reference || tm.name)}
                     className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition-colors"
                     title="Soft Delete"
                   >
@@ -288,129 +404,6 @@ export default function AdminTeams() {
           ))
         )}
       </div>
-
-      {/* Team Details Modal */}
-      {activeTeam && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn"
-          onClick={() => setActiveTeam(null)}
-        >
-          <div
-            className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden animate-scaleUp"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-          >
-            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/60">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                  <Shield className="w-5 h-5 text-slate-700" />
-                  <span>Team: {activeTeam.name}</span>
-                  {getStatusBadge(activeTeam.status)}
-                </h3>
-                <p className="text-xs text-slate-400 font-mono mt-0.5">
-                  Track: {activeTeam.eventTitle} • ID: {activeTeam.id}
-                </p>
-              </div>
-              <button
-                onClick={() => setActiveTeam(null)}
-                className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-                aria-label="Close modal"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto text-xs">
-              <div>
-                <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 flex items-center justify-between">
-                  <span>Enrolled Members ({activeTeam.members.length})</span>
-                  <span className="text-[11px] text-slate-500 font-normal">Leader: {activeTeam.leader_email}</span>
-                </h4>
-
-                <div className="space-y-2">
-                  {activeTeam.members.length === 0 ? (
-                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-center text-slate-400">
-                      No members assigned to this team.
-                    </div>
-                  ) : (
-                    activeTeam.members.map((m) => (
-                      <div
-                        key={m.id}
-                        className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold ${m.is_leader ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'}`}>
-                            {m.is_leader ? <Crown className="w-4 h-4 text-amber-700" /> : 'M'}
-                          </div>
-                          <div>
-                            <div className="font-bold text-slate-900 flex items-center gap-2">
-                              <span>{m.full_name}</span>
-                              {m.is_leader && (
-                                <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-mono font-bold">
-                                  Leader
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] text-slate-500 font-mono">
-                              {m.user_email} • {m.phone} • {m.university} ({m.roll_number})
-                            </div>
-                          </div>
-                        </div>
-
-                        <button
-                          onClick={() => handleRemoveMember(activeTeam.id, m.id, m.full_name)}
-                          className="px-2.5 py-1 text-xs text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors flex items-center gap-1 font-semibold"
-                        >
-                          <UserMinus className="w-3.5 h-3.5" />
-                          <span>Remove</span>
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-100">
-                <span className="block text-xs font-bold text-slate-700 uppercase mb-2">
-                  Team Approval Decision
-                </span>
-                <div className="flex gap-2.5">
-                  <button
-                    onClick={() => handleUpdateStatus(activeTeam.id, 'approved', activeTeam.name)}
-                    className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm text-xs"
-                  >
-                    <CheckCircle className="w-4 h-4" />
-                    <span>Approve Team</span>
-                  </button>
-                  <button
-                    onClick={() => handleUpdateStatus(activeTeam.id, 'disqualified', activeTeam.name)}
-                    className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm text-xs"
-                  >
-                    <XCircle className="w-4 h-4" />
-                    <span>Disqualify Team</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-slate-50/80 px-6 py-3.5 border-t border-slate-100 flex justify-between items-center text-xs">
-              <button
-                onClick={() => handleSoftDeleteTeam(activeTeam.id, activeTeam.name)}
-                className="text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-1"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Move to Trash</span>
-              </button>
-              <button
-                onClick={() => setActiveTeam(null)}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <ConfirmationModal
         isOpen={confirmModal.isOpen}

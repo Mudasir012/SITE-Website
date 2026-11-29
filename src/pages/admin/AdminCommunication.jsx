@@ -215,6 +215,7 @@ export default function AdminCommunication() {
                   className="w-full bg-white border border-slate-300 rounded-xl py-2 px-3 text-xs text-slate-800 focus:outline-none focus:border-slate-900 shadow-sm font-medium"
                 >
                   <option value="approved">Approved Participants Only</option>
+                  <option value="endorsed">Endorsed by Ambassador (awaiting admin)</option>
                   <option value="pending">Pending Applicants Only</option>
                   <option value="waitlisted">Waitlisted Candidates</option>
                   <option value="leaders">Team Leaders Only</option>

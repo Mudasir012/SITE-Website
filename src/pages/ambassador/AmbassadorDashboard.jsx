@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  Award,
   Check,
   CheckCircle2,
+  ChevronRight,
   Copy,
   ExternalLink,
   Loader2,
@@ -11,11 +13,13 @@ import {
   Search,
   ShieldCheck,
   Trophy,
+  User,
   Users,
   XCircle,
 } from 'lucide-react';
 import { useTracks } from '../../lib/tracks.js';
 import { ambassadorService } from '../../lib/supabase.js';
+import PagePanel from '../../components/PagePanel.jsx';
 
 const formatCnic = (value) => {
   const digits = String(value || '').replace(/\D/g, '');
@@ -42,6 +46,7 @@ const formatDate = (value) => {
 
 const statusStyles = {
   approved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  endorsed: 'bg-sky-50 text-sky-700 border-sky-200',
   pending: 'bg-amber-50 text-amber-700 border-amber-200',
   rejected: 'bg-rose-50 text-rose-700 border-rose-200',
   waitlisted: 'bg-slate-100 text-slate-600 border-slate-200',
@@ -51,21 +56,31 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
   const { tracks } = useTracks();
   const events = tracks;
   const [referrals, setReferrals] = useState([]);
+  const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [entryFilter, setEntryFilter] = useState('all');
   const [copied, setCopied] = useState('');
   const [eventSlug, setEventSlug] = useState(tracks[0]?.slug || '');
   const [busyId, setBusyId] = useState('');
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
+  const [activeTeam, setActiveTeam] = useState(null);
 
   const loadReferrals = async () => {
     try {
       setLoading(true);
       setError('');
-      setReferrals(await ambassadorService.getReferrals());
+
+      const [referralRows, teamRows] = await Promise.all([
+        ambassadorService.getReferrals(),
+        ambassadorService.getTeams().catch(() => []),
+      ]);
+
+      setReferrals(referralRows);
+      setTeams(teamRows);
     } catch (err) {
       setError(err.message || 'Could not load your referrals.');
     } finally {
@@ -81,12 +96,39 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
     const term = search.trim().toLowerCase();
     return referrals.filter((row) => {
       if (statusFilter !== 'all' && row.status !== statusFilter) return false;
+
+      // Team members roll up under their team, and solo entries stand alone.
+      if (entryFilter === 'solo' && row.team_id) return false;
+      if (entryFilter === 'team' && !row.team_id) return false;
+
       if (!term) return true;
-      return [row.full_name, row.user_email, row.phone, row.cnic, row.event_name]
+      return [
+        row.full_name,
+        row.user_email,
+        row.phone,
+        row.cnic,
+        row.event_name,
+        row.university,
+        row.team_reference,
+      ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(term));
     });
-  }, [referrals, search, statusFilter]);
+  }, [referrals, search, statusFilter, entryFilter]);
+
+  // Team rows show the lead only; members live in the detail drawer.
+  const displayRows = useMemo(() => {
+    return filtered.filter((row) => !row.team_id || row.is_leader);
+  }, [filtered]);
+
+  const teamSummary = useMemo(() => {
+    const map = new Map();
+    teams.forEach((team) => map.set(team.id, team));
+    return map;
+  }, [teams]);
+
+  const soloCount = referrals.filter((row) => !row.team_id).length;
+  const teamCount = teams.length;
 
   const copy = async (value, key) => {
     try {
@@ -106,29 +148,57 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
     setActionError('');
 
     try {
-      const result = await ambassadorService.reviewReferral(row.id, decision);
-      const finalStatus = result?.status || decision;
+      let finalStatus = decision;
+      let reviewedAt = new Date().toISOString();
 
+      if (row.team_id) {
+        const result = await ambassadorService.reviewTeam(row.team_id, decision);
+        finalStatus = result?.status || decision;
+        reviewedAt = result?.ambassador_reviewed_at || reviewedAt;
+      } else {
+        const result = await ambassadorService.reviewReferral(row.id, decision);
+        finalStatus = result?.status || decision;
+        reviewedAt = result?.ambassador_reviewed_at || reviewedAt;
+      }
+
+      // A team decision applies to every member row.
       setReferrals((prev) =>
         prev.map((item) =>
-          item.id === row.id
-            ? {
-                ...item,
-                status: finalStatus,
-                ambassador_reviewed_at: result?.ambassador_reviewed_at || new Date().toISOString(),
-              }
+          item.id === row.id ||
+          (row.team_id && item.team_id === row.team_id)
+            ? { ...item, status: finalStatus, ambassador_reviewed_at: reviewedAt }
             : item
         )
       );
 
+      setTeams((prev) =>
+        prev.map((team) =>
+          row.team_id && team.id === row.team_id
+            ? { ...team, status: finalStatus, ambassador_reviewed_at: reviewedAt }
+            : team
+        )
+      );
+
+      const subject = row.team_id ? `Team ${row.team_reference || row.full_name}` : row.full_name;
+
       if (finalStatus === 'waitlisted') {
         setNotice(
-          `${row.full_name} was approved, but the event is full so they were moved to the waitlist.`
+          `${subject} was approved, but the event is full so they were moved to the waitlist.`
+        );
+      } else if (finalStatus === 'endorsed') {
+        setNotice(
+          row.team_id
+            ? `${subject} is endorsed — the CITE admin will confirm the team shortly.`
+            : `${subject} is endorsed — the CITE admin will confirm their seat shortly.`
         );
       } else if (finalStatus === 'approved') {
-        setNotice(`${row.full_name} is approved and now counted as a participant.`);
+        setNotice(
+          row.team_id
+            ? `${subject} is confirmed by the admin — all members are participants.`
+            : `${subject} is confirmed by the admin and counted as a participant.`
+        );
       } else {
-        setNotice(`${row.full_name} was rejected.`);
+        setNotice(`${subject} was rejected.`);
       }
     } catch (err) {
       setActionError(err.message || 'Could not save your review. Please try again.');
@@ -137,13 +207,154 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
     }
   };
 
-  const pendingCount = referrals.filter((row) => row.status === 'pending').length;
+  const pendingCount =
+    referrals.filter((row) => ['pending', 'endorsed'].includes(row.status) && (!row.team_id || row.is_leader)).length;
 
   const basePath = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
   const selectedEvent = events.find((item) => item.slug === eventSlug) || events[0];
   const eventLink = selectedEvent
     ? `${window.location.origin}${basePath}/tracks/${selectedEvent.slug}`
     : `${window.location.origin}${basePath}/tracks`;
+
+  // ── Team detail (page-in-page, replaces the old drawer) ──
+  if (activeTeam) {
+    const roster = activeTeam.members?.length
+      ? activeTeam.members
+      : filtered.filter((m) => m.team_id === activeTeam.id);
+    const leadRow = roster.find((m) => m.is_leader) || roster[0];
+    const canDecide = activeTeam.status === 'pending';
+
+    return (
+      <div className="admin-theme min-h-screen bg-slate-50 font-sans text-slate-900 selection:bg-blue-600 selection:text-white">
+        <main className="mx-auto max-w-5xl p-4 sm:p-6 lg:p-8">
+          <PagePanel
+            onBack={() => setActiveTeam(null)}
+            backLabel="Back to referrals"
+            breadcrumb={[
+              { label: 'Ambassador Dashboard', onClick: () => setActiveTeam(null) },
+              { label: activeTeam.reference || 'Team' },
+            ]}
+            meta={`${activeTeam.event_name || activeTeam.event_slug || 'CITE 2026'} · ${
+              roster.length
+            } members`}
+            title={activeTeam.reference || 'Team'}
+            subtitle={`Team led by ${activeTeam.leader_name || leadRow?.full_name || 'the registered lead'}.`}
+            actions={
+              <span
+                className={`inline-flex rounded border px-2.5 py-1 font-mono text-[10px] font-bold uppercase ${
+                  statusStyles[activeTeam.status] || statusStyles.waitlisted
+                }`}
+              >
+                {activeTeam.status}
+              </span>
+            }
+          >
+            <div className="grid gap-5 lg:grid-cols-3">
+              <div className="lg:col-span-2 space-y-4">
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Roster
+                  </h2>
+                  <ul className="mt-4 divide-y divide-slate-100">
+                    {roster.map((member, index) => (
+                      <li key={member.id || index} className="py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-sm font-bold text-slate-900">{member.full_name}</p>
+                          {member.is_leader ? (
+                            <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-700">
+                              Team lead
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-semibold text-slate-400">
+                              Member {index + 1}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 font-mono text-[11px] text-slate-600">
+                          <span>{member.user_email}</span>
+                          <span>{formatPhone(member.phone)}</span>
+                          <span>{formatCnic(member.cnic)}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <aside className="space-y-4">
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Details
+                  </h2>
+                  <dl className="mt-3 space-y-2 text-xs">
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase text-slate-400">Event</dt>
+                      <dd className="font-semibold text-slate-800">
+                        {activeTeam.event_name || activeTeam.event_slug || 'CITE 2026'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase text-slate-400">Institution</dt>
+                      <dd className="text-slate-800">{activeTeam.university || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase text-slate-400">Registered</dt>
+                      <dd className="text-slate-800">{formatDate(activeTeam.created_at)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase text-slate-400">Reviewed</dt>
+                      <dd className="text-slate-800">
+                        {activeTeam.ambassador_reviewed_at
+                          ? formatDate(activeTeam.ambassador_reviewed_at)
+                          : 'Not yet'}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Decision
+                  </h2>
+                  {canDecide && leadRow ? (
+                    <div className="mt-3 space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTeam(null);
+                          handleReview(leadRow, 'approved');
+                        }}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        Endorse team
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTeam(null);
+                          handleReview(leadRow, 'rejected');
+                        }}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100"
+                      >
+                        <XCircle className="h-4 w-4" />
+                        Reject team
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-xs leading-relaxed text-slate-500">
+                      This team is already {activeTeam.status}. Decisions apply to every member at
+                      once.
+                    </p>
+                  )}
+                </div>
+              </aside>
+            </div>
+          </PagePanel>
+        </main>
+      </div>
+    );
+  }
 
   const statCards = [
     {
@@ -154,9 +365,16 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
       accent: 'text-slate-700',
     },
     {
-      label: 'Approved',
+      label: 'Endorsed by you',
+      value: referrals.length > 0 ? referrals.filter((r) => r.status === 'endorsed').length : profile.endorsed_referrals ?? 0,
+      note: 'Awaiting admin confirmation',
+      icon: Award,
+      accent: 'text-sky-600',
+    },
+    {
+      label: 'Confirmed',
       value: referrals.length > 0 ? referrals.filter((r) => r.status === 'approved').length : profile.approved_referrals ?? 0,
-      note: 'Confirmed participants',
+      note: 'Approved by the admin',
       icon: CheckCircle2,
       accent: 'text-emerald-600',
     },
@@ -354,8 +572,8 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
                   Referred participants
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  Registrations that selected you as their campus ambassador. Approve a referral to
-                  confirm them as a participant, or reject it to decline.
+                  Solo entries and teams that selected you as their campus ambassador. Approve to
+                  confirm them, or reject to decline.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
@@ -372,6 +590,30 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
                     className="w-full bg-white border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10 shadow-sm"
                   />
                 </div>
+
+                {/* Solo / Team toggle — the main way to triage the queue */}
+                <div className="flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                  {[
+                    { value: 'all', label: 'All' },
+                    { value: 'solo', label: `Solo (${soloCount})` },
+                    { value: 'team', label: `Teams (${teamCount})` },
+                  ].map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setEntryFilter(option.value)}
+                      aria-pressed={entryFilter === option.value}
+                      className={`px-2.5 py-2 rounded-lg font-bold whitespace-nowrap transition-colors ${
+                        entryFilter === option.value
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-500 hover:text-slate-900'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+
                 <select
                   value={statusFilter}
                   onChange={(event) => setStatusFilter(event.target.value)}
@@ -380,7 +622,8 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
                 >
                   <option value="all">All statuses</option>
                   <option value="pending">Pending</option>
-                  <option value="approved">Approved</option>
+                  <option value="endorsed">Endorsed by you</option>
+                  <option value="approved">Confirmed by admin</option>
                   <option value="waitlisted">Waitlisted</option>
                   <option value="rejected">Rejected</option>
                 </select>
@@ -444,88 +687,122 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
                         Loading referrals…
                       </td>
                     </tr>
-                  ) : filtered.length === 0 ? (
+                  ) : displayRows.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-slate-400">
                         {referrals.length === 0
                           ? 'No referrals yet. Share an event page to get started.'
-                          : 'No referrals match this search.'}
+                          : 'No referrals match this filter.'}
                       </td>
                     </tr>
                   ) : (
-                    filtered.map((row) => (
-                      <tr key={row.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="py-3 px-3">
-                          <p className="font-bold text-slate-900">{row.full_name}</p>
-                          <p className="mt-0.5 font-mono text-[10px] text-slate-500">
-                            {row.user_email}
-                          </p>
-                        </td>
-                        <td className="py-3 px-3 font-mono text-[11px] text-slate-600">
-                          {formatPhone(row.phone)}
-                        </td>
-                        <td className="py-3 px-3 font-mono text-[11px] text-slate-600">
-                          {formatCnic(row.cnic)}
-                        </td>
-                        <td className="py-3 px-3 text-slate-700">
-                          {row.event_name || row.event_slug || 'CITE 2026'}
-                        </td>
-                        <td className="py-3 px-3">
-                          <span
-                            className={`inline-flex px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase border ${
-                              statusStyles[row.status] || statusStyles.waitlisted
-                            }`}
-                          >
-                            {row.status}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                          {formatDate(row.created_at)}
-                        </td>
-                        <td className="py-3 px-3 text-right">
-                          {row.status === 'pending' ? (
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleReview(row, 'approved')}
-                                disabled={Boolean(busyId)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold uppercase tracking-wide transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-                                title={`Approve ${row.full_name}`}
-                              >
-                                {busyId === row.id ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                                ) : (
-                                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                                )}
-                                Approve
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleReview(row, 'rejected')}
-                                disabled={Boolean(busyId)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-                                title={`Reject ${row.full_name}`}
-                              >
-                                <XCircle className="h-3 w-3" aria-hidden="true" />
-                                Reject
-                              </button>
+                    displayRows.map((row) => {
+                      const isTeamRow = Boolean(row.team_id);
+                      const team = isTeamRow ? teamSummary.get(row.team_id) : null;
+                      const size = team?.member_count || row.team_size || 1;
+
+                      return (
+                        <tr key={row.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="py-3 px-3">
+                            <div className="flex items-center gap-2">
+                              {isTeamRow ? (
+                                <span className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-blue-700">
+                                  <Users className="h-2.5 w-2.5" aria-hidden="true" />
+                                  Team
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-600">
+                                  <User className="h-2.5 w-2.5" aria-hidden="true" />
+                                  Solo
+                                </span>
+                              )}
                             </div>
-                          ) : (
-                            <span className="text-[10px] font-semibold text-slate-400">
-                              {row.ambassador_reviewed_at ? 'Reviewed by you' : 'Admin reviewed'}
+                            <p className="mt-1 font-bold text-slate-900">
+                              {isTeamRow ? row.team_reference || 'Team' : row.full_name}
+                            </p>
+                            <p className="mt-0.5 font-mono text-[10px] text-slate-500">
+                              {isTeamRow ? `${row.full_name} (lead) · ${size} members` : row.user_email}
+                            </p>
+                          </td>
+                          <td className="py-3 px-3 font-mono text-[11px] text-slate-600">
+                            {formatPhone(row.phone)}
+                          </td>
+                          <td className="py-3 px-3 font-mono text-[11px] text-slate-600">
+                            {formatCnic(row.cnic)}
+                          </td>
+                          <td className="py-3 px-3 text-slate-700">
+                            {row.event_name || row.event_slug || 'CITE 2026'}
+                          </td>
+                          <td className="py-3 px-3">
+                            <span
+                              className={`inline-flex px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase border ${
+                                statusStyles[row.status] || statusStyles.waitlisted
+                              }`}
+                            >
+                              {row.status}
                             </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+                          </td>
+                          <td className="py-3 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                            {formatDate(row.created_at)}
+                          </td>
+                          <td className="py-3 px-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {isTeamRow && (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveTeam(team || { id: row.team_id, reference: row.team_reference, members: filtered.filter((m) => m.team_id === row.team_id) })}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-700 transition-colors hover:bg-slate-100"
+                                  title="View team roster"
+                                >
+                                  <ChevronRight className="h-3 w-3" aria-hidden="true" />
+                                  View
+                                </button>
+                              )}
+                              {['pending', 'endorsed'].includes(row.status) ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReview(row, 'approved')}
+                                    disabled={Boolean(busyId)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold uppercase tracking-wide transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                                    title={`Approve ${row.full_name}`}
+                                  >
+                                    {busyId === row.id ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                                    ) : (
+                                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                    )}
+                                    Endorse
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReview(row, 'rejected')}
+                                    disabled={Boolean(busyId)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold uppercase tracking-wide transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                                    title={`Reject ${row.full_name}`}
+                                  >
+                                    <XCircle className="h-3 w-3" aria-hidden="true" />
+                                    Reject
+                                  </button>
+                                </>
+                              ) : (
+                                <span className="text-[10px] font-semibold text-slate-400">
+                                  {row.ambassador_reviewed_at ? 'Reviewed by you' : 'Admin reviewed'}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
             </div>
 
             <p className="mt-4 text-[11px] text-slate-400 font-medium">
-              Showing {filtered.length} of {referrals.length} referrals · participant details are
-              visible only to you
+              Showing {displayRows.length} entries · each team counts as one row and participant
+              details are visible only to you
             </p>
           </div>
 
@@ -540,6 +817,7 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
           </div>
         </div>
       </main>
+
     </div>
   );
 }

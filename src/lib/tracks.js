@@ -17,12 +17,44 @@ const firstFilled = (...values) => {
 };
 
 /**
+ * The shipped tracks describe team size as prose ("1 – 3 members", "Solo",
+ * "Squad (4 members)"). Parse it so the registration form knows the limit even
+ * before an admin sets an explicit one.
+ */
+export function parseTeamSize(value) {
+  const text = String(value || '').toLowerCase().trim();
+  if (!text) return { min: 1, max: 1 };
+
+  if (/solo|individual|single/.test(text)) return { min: 1, max: 1 };
+  if (/vehicle|entry/.test(text)) return { min: 1, max: 1 };
+
+  const range = text.match(/(\d+)\s*[–\-—to]+\s*(\d+)/);
+  if (range) {
+    const min = Number(range[1]);
+    const max = Number(range[2]);
+    if (Number.isFinite(min) && Number.isFinite(max) && max >= min) return { min, max };
+  }
+
+  const single = text.match(/(\d+)/);
+  if (single) {
+    const n = Number(single[1]);
+    if (Number.isFinite(n) && n > 1) return { min: 1, max: n };
+  }
+
+  return { min: 1, max: 1 };
+}
+
+/**
  * Merge an admin override row (public.event_tracks) over the static track that
  * ships in src/data/tracks.js. Unedited fields keep rendering exactly as before,
  * so a track with no override row is untouched.
  */
 export function mergeTrack(staticTrack, override) {
   if (!staticTrack) return null;
+
+  // Fall back to the shipped prose when the admin has not set explicit limits.
+  const parsedSize = parseTeamSize(staticTrack.teamSize);
+
   if (!override) {
     return {
       ...staticTrack,
@@ -31,8 +63,8 @@ export function mergeTrack(staticTrack, override) {
       endDate: null,
       registrationDeadline: null,
       capacity: null,
-      minTeamSize: null,
-      maxTeamSize: null,
+      minTeamSize: parsedSize.min,
+      maxTeamSize: parsedSize.max,
     };
   }
 
@@ -59,8 +91,8 @@ export function mergeTrack(staticTrack, override) {
     endDate: override.end_date || null,
     registrationDeadline: override.registration_deadline || null,
     capacity: override.capacity ?? null,
-    minTeamSize: override.min_team_size ?? null,
-    maxTeamSize: override.max_team_size ?? null,
+    minTeamSize: override.min_team_size ?? parsedSize.min,
+    maxTeamSize: override.max_team_size ?? parsedSize.max,
   };
 }
 

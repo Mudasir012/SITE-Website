@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { adminService } from '../../lib/supabase';
 import { mergeTracks, customizedFields, TRACK_FIELD_MAP } from '../../lib/tracks';
+import PagePanel from '../../components/PagePanel.jsx';
 import ConfirmationModal from './ConfirmationModal';
 
 const EMPTY_FORM = {
@@ -421,6 +422,327 @@ export default function AdminTracks() {
   const editingTrack = tracks.find((track) => track.slug === editingSlug) || null;
   const openCount = tracks.filter((track) => track.registrationOpen !== false).length;
 
+  // Track editor (page-in-page, replaces the old modal)
+  if (editingTrack) {
+    return (
+      <PagePanel
+      onBack={closeEditor}
+      backLabel="Back to event tracks"
+      breadcrumb={[
+        { label: 'Event Page Tracks', onClick: closeEditor },
+        { label: editingTrack.name },
+      ]}
+      meta={editingTrack.eventCode + ' · /tracks/' + editingTrack.slug}
+      title={editingTrack.name}
+      subtitle="Edit what the public event page shows. Clear a field to fall back to the shipped default."
+    >
+      <form onSubmit={handleSave} className="max-w-3xl space-y-4 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Event Name
+              </label>
+              <input
+                type="text"
+                value={formData.title}
+                onChange={setField('title')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+              <p className="mt-1 text-[10px] text-slate-400">
+                Clear the field to fall back to the shipped default.
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Category
+              </label>
+              <input
+                type="text"
+                value={formData.category}
+                onChange={setField('category')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Venue
+              </label>
+              <input
+                type="text"
+                value={formData.venue}
+                onChange={setField('venue')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Event Start
+              </label>
+              <input
+                type="datetime-local"
+                value={formData.start_date}
+                onChange={setField('start_date')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Event End
+              </label>
+              <input
+                type="datetime-local"
+                value={formData.end_date}
+                onChange={setField('end_date')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Registration Deadline
+              </label>
+              <input
+                type="datetime-local"
+                value={formData.registration_deadline}
+                onChange={setField('registration_deadline')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Capacity
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={formData.capacity}
+                onChange={setField('capacity')}
+                placeholder="Leave blank for no cap"
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Min Team Size
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={formData.min_team_size}
+                onChange={setField('min_team_size')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Max Team Size
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={formData.max_team_size}
+                onChange={setField('max_team_size')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Team Size Label
+              </label>
+              <input
+                type="text"
+                value={formData.team_size}
+                onChange={setField('team_size')}
+                placeholder="e.g. 1 – 3 members"
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Fee
+              </label>
+              <input
+                type="text"
+                value={formData.fee}
+                onChange={setField('fee')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Prize Pool
+              </label>
+              <input
+                type="text"
+                value={formData.prize}
+                onChange={setField('prize')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Winner Prize
+              </label>
+              <input
+                type="text"
+                value={formData.winner_prize}
+                onChange={setField('winner_prize')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Runner-up Prize
+              </label>
+              <input
+                type="text"
+                value={formData.runner_up_prize}
+                onChange={setField('runner_up_prize')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Timings
+              </label>
+              <input
+                type="text"
+                value={formData.timings}
+                onChange={setField('timings')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Duration
+              </label>
+              <input
+                type="text"
+                value={formData.duration}
+                onChange={setField('duration')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Format
+              </label>
+              <input
+                type="text"
+                value={formData.format}
+                onChange={setField('format')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Eligibility
+              </label>
+              <input
+                type="text"
+                value={formData.eligibility}
+                onChange={setField('eligibility')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Description & Overview
+              </label>
+              <textarea
+                rows={3}
+                value={formData.description}
+                onChange={setField('description')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
+                Rules (one per line)
+              </label>
+              <textarea
+                rows={5}
+                value={formData.rules}
+                onChange={setField('rules')}
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                <span>
+                  <span className="block text-xs font-bold uppercase text-slate-700">
+                    Registration Open
+                  </span>
+                  <span className="mt-0.5 block text-[10px] text-slate-500">
+                    Closing this hides the Register button for this track even while global
+                    registration is open.
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({ ...prev, registration_open: !prev.registration_open }))
+                  }
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all ${
+                    formData.registration_open
+                      ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border border-rose-200 bg-rose-50 text-rose-800'
+                  }`}
+                >
+                  {formData.registration_open ? (
+                    <>
+                      <CheckCircle className="h-3.5 w-3.5" /> OPEN
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-3.5 w-3.5" /> CLOSED
+                    </>
+                  )}
+                </button>
+              </label>
+            </div>
+          </div>
+
+        <div className="mt-6 flex flex-wrap justify-end gap-2.5 border-t border-slate-200 pt-4">
+          <button
+            type="button"
+            onClick={closeEditor}
+            className="rounded-xl bg-slate-200/80 px-4 py-2 font-bold text-slate-800 transition-colors hover:bg-slate-300"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-xl bg-slate-900 px-5 py-2 font-bold text-white shadow-sm transition-all hover:bg-slate-800 disabled:opacity-60"
+          >
+            {saving ? 'Saving…' : 'Save Track'}
+          </button>
+        </div>
+      </form>
+    </PagePanel>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -757,343 +1079,6 @@ export default function AdminTracks() {
           })
         )}
       </div>
-
-      {/* Editor */}
-      {editingTrack && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn"
-          onClick={closeEditor}
-        >
-          <div
-            className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full shadow-2xl overflow-hidden animate-scaleUp"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-          >
-            <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/60">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                  <Layers className="w-5 h-5 text-slate-700" />
-                  <span>{editingTrack.name}</span>
-                </h3>
-                <p className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                  {editingTrack.eventCode} · /tracks/{editingTrack.slug}
-                </p>
-              </div>
-              <button
-                onClick={closeEditor}
-                className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-                aria-label="Close editor"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSave} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="md:col-span-2">
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Event Name
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.title}
-                    onChange={setField('title')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                  <p className="mt-1 text-[10px] text-slate-400">
-                    Clear the field to fall back to the shipped default.
-                  </p>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Category
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.category}
-                    onChange={setField('category')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Venue
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.venue}
-                    onChange={setField('venue')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Event Start
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={formData.start_date}
-                    onChange={setField('start_date')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Event End
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={formData.end_date}
-                    onChange={setField('end_date')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Registration Deadline
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={formData.registration_deadline}
-                    onChange={setField('registration_deadline')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Capacity
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={formData.capacity}
-                    onChange={setField('capacity')}
-                    placeholder="Leave blank for no cap"
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Min Team Size
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={formData.min_team_size}
-                    onChange={setField('min_team_size')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Max Team Size
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={formData.max_team_size}
-                    onChange={setField('max_team_size')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Team Size Label
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.team_size}
-                    onChange={setField('team_size')}
-                    placeholder="e.g. 1 – 3 members"
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Fee
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.fee}
-                    onChange={setField('fee')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Prize Pool
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.prize}
-                    onChange={setField('prize')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Winner Prize
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.winner_prize}
-                    onChange={setField('winner_prize')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Runner-up Prize
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.runner_up_prize}
-                    onChange={setField('runner_up_prize')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Timings
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.timings}
-                    onChange={setField('timings')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Duration
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.duration}
-                    onChange={setField('duration')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Format
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.format}
-                    onChange={setField('format')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Eligibility
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.eligibility}
-                    onChange={setField('eligibility')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div className="md:col-span-2">
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Description & Overview
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={formData.description}
-                    onChange={setField('description')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div className="md:col-span-2">
-                  <label className="mb-1 block text-xs font-bold uppercase text-slate-700">
-                    Rules (one per line)
-                  </label>
-                  <textarea
-                    rows={5}
-                    value={formData.rules}
-                    onChange={setField('rules')}
-                    className="w-full rounded-xl border border-slate-300 bg-white p-2.5 font-mono text-slate-900 shadow-sm transition-all focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                  />
-                </div>
-
-                <div className="md:col-span-2">
-                  <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                    <span>
-                      <span className="block text-xs font-bold uppercase text-slate-700">
-                        Registration Open
-                      </span>
-                      <span className="mt-0.5 block text-[10px] text-slate-500">
-                        Closing this hides the Register button for this track even while global
-                        registration is open.
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFormData((prev) => ({ ...prev, registration_open: !prev.registration_open }))
-                      }
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all ${
-                        formData.registration_open
-                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
-                          : 'border border-rose-200 bg-rose-50 text-rose-800'
-                      }`}
-                    >
-                      {formData.registration_open ? (
-                        <>
-                          <CheckCircle className="h-3.5 w-3.5" /> OPEN
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="h-3.5 w-3.5" /> CLOSED
-                        </>
-                      )}
-                    </button>
-                  </label>
-                </div>
-              </div>
-
-              <div className="-mx-6 -mb-6 mt-4 flex justify-end gap-2.5 border-t border-slate-100 bg-slate-50/80 px-6 py-4">
-                <button
-                  type="button"
-                  onClick={closeEditor}
-                  className="rounded-xl bg-slate-200/80 px-4 py-2 font-bold text-slate-800 transition-colors hover:bg-slate-300"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-slate-900 px-5 py-2 font-bold text-white shadow-sm transition-all hover:bg-slate-800 disabled:opacity-60"
-                >
-                  {saving ? 'Saving…' : 'Save Track'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       <ConfirmationModal
         isOpen={confirmModal.isOpen}

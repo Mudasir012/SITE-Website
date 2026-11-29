@@ -4,6 +4,7 @@ import {
   Users,
   Shield,
   Mail,
+  BarChart3,
   Award,
   Layers,
   ShieldCheck,
@@ -18,6 +19,7 @@ import AdminDashboard from './AdminDashboard';
 import AdminRegistrations from './AdminRegistrations';
 import AdminTeams from './AdminTeams';
 import AdminCommunication from './AdminCommunication';
+import AdminReports from './AdminReports';
 import AdminAmbassadors from './AdminAmbassadors';
 import AdminTracks from './AdminTracks';
 import AdminUsers from './AdminUsers';
@@ -113,6 +115,7 @@ export default function AdminPortal({ onBackToSite }) {
     { id: 'teams', label: 'Teams Management', icon: Shield },
     { id: 'tracks', label: 'Event Page Tracks', icon: Layers },
     { id: 'communication', label: 'Communication Hub', icon: Mail },
+    { id: 'reports', label: 'Reports', icon: BarChart3 },
     { id: 'ambassadors', label: 'Campus Ambassadors', icon: Award },
     ...(isSuperAdmin ? [{ id: 'users', label: 'Admin Accounts', icon: ShieldCheck }] : []),
     { id: 'audit', label: 'Audit & Safety', icon: ShieldAlert },
@@ -237,11 +240,15 @@ export default function AdminPortal({ onBackToSite }) {
               <AdminDashboard onNavigateTab={handleNavigateTab} />
             )}
             {currentTab === 'registrations' && (
-              <AdminRegistrations initialFilterStatus={tabParams.status || 'all'} />
+              <AdminRegistrations
+                initialFilterStatus={tabParams.status || 'all'}
+                onNavigateToReports={() => handleNavigateTab('reports')}
+              />
             )}
             {currentTab === 'teams' && <AdminTeams />}
             {currentTab === 'tracks' && <AdminTracks />}
             {currentTab === 'communication' && <AdminCommunication />}
+            {currentTab === 'reports' && <AdminReports />}
             {currentTab === 'ambassadors' && <AdminAmbassadors />}
             {currentTab === 'users' && isSuperAdmin && (
               <AdminUsers currentAdmin={currentAdmin} />

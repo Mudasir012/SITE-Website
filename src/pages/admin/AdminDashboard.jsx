@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import {
   Users,
+  Award,
   Clock,
   CheckCircle,
   XCircle,
@@ -70,6 +71,13 @@ export default function AdminDashboard({ onNavigateTab }) {
             <span>Review Pending ({counts.pending})</span>
           </button>
           <button
+            onClick={() => onNavigateTab('registrations', { status: 'endorsed' })}
+            className="px-4 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white rounded-xl shadow-sm transition-all flex items-center gap-1.5"
+          >
+            <Award className="w-3.5 h-3.5" />
+            <span>Review Endorsed ({counts.endorsed})</span>
+          </button>
+          <button
             onClick={() => onNavigateTab('communication')}
             className="px-4 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl shadow-sm transition-all flex items-center gap-1.5"
           >
@@ -97,6 +105,15 @@ export default function AdminDashboard({ onNavigateTab }) {
           </div>
           <div className="text-2xl font-black text-amber-600">{counts.pending}</div>
           <div className="text-[11px] text-amber-700/70 mt-1 font-medium">Needs Verification</div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:border-sky-300 transition-all">
+          <div className="flex items-center justify-between text-sky-600 mb-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-sky-600">Endorsed</span>
+            <Award className="w-4 h-4" />
+          </div>
+          <div className="text-2xl font-black text-sky-600">{counts.endorsed}</div>
+          <div className="text-[11px] text-sky-700/70 mt-1 font-medium">Awaiting Your Approval</div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:border-emerald-300 transition-all">

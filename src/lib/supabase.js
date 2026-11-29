@@ -1,7 +1,6 @@
 ﻿import { createClient } from '@supabase/supabase-js';
 import { apiFetch } from './api.js';
 import {
-  sendRegistrationApprovalEmail,
   sendBroadcastEmail,
 } from './email.js';
 
@@ -42,6 +41,72 @@ async function getAdminAccessToken() {
     data: { session },
   } = await supabase.auth.getSession();
   return session?.access_token || null;
+}
+
+/**
+ * Ask the backend to email an approved participant or team lead. Delivery
+ * always happens server-side; the browser only holds the user's own token.
+ * Failures are logged, never surfaced as a failed approval.
+ */
+async function notifyDecision(registrationId) {
+  try {
+    const accessToken = await getAdminAccessToken();
+    if (!accessToken) return false;
+
+    await apiFetch('/api/notifications/decision', {
+      method: 'POST',
+      accessToken,
+      body: JSON.stringify({ registrationId }),
+    });
+    return true;
+  } catch (err) {
+    console.warn('[Decision Email Error]:', err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Send at most one confirmation per registration. Without this an admin who
+ * clicks Approve repeatedly (or re-approves after a status change) mails the
+ * same person over and over.
+ */
+async function notifyDecisionOnce(registrationId) {
+  if (!supabase || !registrationId) return false;
+
+  const { data: existing } = await supabase
+    .from('email_deliveries')
+    .select('id')
+    .eq('related_type', 'registration_decision')
+    .eq('related_id', String(registrationId))
+    .eq('status', 'sent')
+    .limit(1)
+    .maybeSingle();
+
+  if (existing) return false;
+
+  return notifyDecision(registrationId);
+}
+
+// The teams table stores the lead's registration id; fall back to looking it up.
+async function resolveTeamLeadRegistrationId(teamId) {
+  if (!supabase || !teamId) return null;
+  const { data: team } = await supabase
+    .from('teams')
+    .select('leader_registration_id')
+    .eq('id', teamId)
+    .maybeSingle();
+
+  if (team?.leader_registration_id) return team.leader_registration_id;
+
+  const { data: lead } = await supabase
+    .from('registrations')
+    .select('id')
+    .eq('team_id', teamId)
+    .eq('is_leader', true)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  return lead?.id || null;
 }
 
 // Helper to log audit trail directly into Supabase audit_logs table
@@ -90,6 +155,15 @@ export const publicService = {
     return data || [];
   },
 
+  // Institutions become selectable only through an approved ambassador, which
+  // gives admins a trustworthy university filter later on.
+  async getInstitutions() {
+    if (!supabase) return [];
+    const { data, error } = await supabase.rpc('list_public_institutions');
+    if (error) throw error;
+    return (data || []).map((row) => row.university).filter(Boolean);
+  },
+
   async registerForEvent({
     fullName,
     email,
@@ -98,6 +172,7 @@ export const publicService = {
     referralCode,
     eventSlug,
     eventName,
+    university,
   }) {
     if (!supabase) {
       throw new Error('Registration is temporarily unavailable. Please try again shortly.');
@@ -111,10 +186,32 @@ export const publicService = {
       p_referral_code: referralCode || null,
       p_event_slug: eventSlug,
       p_event_name: eventName,
+      p_university: university || null,
     });
 
     if (error) throw error;
     return data;
+  },
+
+  async registerTeamForEvent({ university, referralCode, eventSlug, eventName, lead, members }) {
+    if (!supabase) {
+      throw new Error('Registration is temporarily unavailable. Please try again shortly.');
+    }
+
+    const { data, error } = await supabase.rpc('register_team_for_event', {
+      p_payload: {
+        university,
+        referral_code: referralCode || null,
+        event_slug: eventSlug,
+        event_name: eventName,
+        lead,
+        members,
+      },
+    });
+
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    return row || null;
   },
 };
 
@@ -237,6 +334,32 @@ export const ambassadorService = {
       p_decision: decision,
     });
     if (error) throw error;
+
+    // Endorsements do NOT email — the confirmation goes out only after admin
+    // approval. Returning the row lets the UI show the right state.
+    return Array.isArray(data) ? data[0] : data;
+  },
+
+  async getTeams() {
+    if (!supabase) return [];
+    const { data, error } = await supabase.rpc('get_ambassador_teams');
+    if (error) throw error;
+    return data || [];
+  },
+
+  async reviewTeam(teamId, decision) {
+    if (!supabase) throw new Error('The ambassador portal is temporarily unavailable.');
+    if (!['approved', 'rejected'].includes(decision)) {
+      throw new Error('Review decision must be approved or rejected.');
+    }
+
+    const { data, error } = await supabase.rpc('ambassador_review_team', {
+      p_team_id: teamId,
+      p_decision: decision,
+    });
+    if (error) throw error;
+
+    // Endorsements do NOT email — admin approval triggers the confirmation.
     return Array.isArray(data) ? data[0] : data;
   },
 
@@ -364,7 +487,7 @@ export const adminService = {
   async getDashboardStats() {
     if (!supabase) {
       return {
-        counts: { total: 0, pending: 0, approved: 0, rejected: 0, waitlisted: 0, teams: 0, approvedTeams: 0, activeEvents: 0, ambassadors: 0, totalReferrals: 0 },
+        counts: { total: 0, pending: 0, endorsed: 0, approved: 0, rejected: 0, waitlisted: 0, teams: 0, approvedTeams: 0, activeEvents: 0, ambassadors: 0, totalReferrals: 0 },
         trend: [],
         eventCapacities: [],
         recentActivity: [],
@@ -396,6 +519,7 @@ export const adminService = {
     const counts = {
       total: regList.length,
       pending: regList.filter(r => r.status === 'pending').length,
+      endorsed: regList.filter(r => r.status === 'endorsed').length,
       approved: regList.filter(r => r.status === 'approved').length,
       rejected: regList.filter(r => r.status === 'rejected').length,
       waitlisted: regList.filter(r => r.status === 'waitlisted').length,
@@ -448,6 +572,15 @@ export const adminService = {
       recentActivity: auditLogs || [],
       registrationOpen: Boolean(settings?.registration_open),
     };
+  },
+
+  // ── Admin review queue ──
+  /** Entries an ambassador endorsed that still need an admin decision. */
+  async getEndorsedCount() {
+    if (!supabase) return 0;
+    const { data, error } = await supabase.rpc('admin_endorsed_count');
+    if (error) return 0;
+    return Number(data) || 0;
   },
 
   // ── Global registration window ──
@@ -571,30 +704,10 @@ export const adminService = {
 
     if (error) throw error;
 
-    // Send the approval confirmation through the backend email service.
-    if (newStatus === 'approved' && data?.user_email) {
-      try {
-        const accessToken = await getAdminAccessToken();
-        const { data: trackData } = data.event_slug
-          ? await supabase
-              .from('event_tracks')
-              .select('venue, start_date')
-              .eq('slug', data.event_slug)
-              .is('deleted_at', null)
-              .maybeSingle()
-          : { data: null };
-
-        await sendRegistrationApprovalEmail({
-          to: data.user_email,
-          fullName: data.full_name,
-          eventTitle: data.event_name || 'CITE 2026 Track',
-          venue: trackData?.venue || 'CS Complex, COMSATS Abbottabad',
-          dates: trackData?.start_date ? new Date(trackData.start_date).toLocaleDateString() : 'December 2026',
-          accessToken,
-        });
-      } catch (mailErr) {
-        console.warn('[Approval Email Dispatch Error]:', mailErr);
-      }
+    // Confirmation email is delivered server-side so the browser never holds
+    // mail credentials. Only approved entries receive one.
+    if (newStatus === 'approved') {
+      await notifyDecisionOnce(id);
     }
 
     await logAudit(curAdmin?.email, 'UPDATE_REGISTRATION_STATUS', 'registration', id, { newStatus, notes: customNotes });
@@ -645,7 +758,10 @@ export const adminService = {
   // so the event filter was removed rather than left querying a dead join.
   async getTeams({ search = '', status = 'all', showDeleted = false } = {}) {
     if (!supabase) return [];
-    let query = supabase.from('teams').select('*, events(title)');
+
+    // Teams are keyed by event_slug (public registrations never set event_id),
+    // so the legacy events(title) join is useless here.
+    let query = supabase.from('teams').select('*');
 
     if (!showDeleted) {
       query = query.is('deleted_at', null);
@@ -656,26 +772,32 @@ export const adminService = {
     if (status !== 'all') query = query.eq('status', status);
     const searchTerm = safeFilterText(search);
     if (searchTerm) {
-      query = query.or(`name.ilike.%${searchTerm}%,leader_email.ilike.%${searchTerm}%`);
+      query = query.or(`leader_email.ilike.%${searchTerm}%,university.ilike.%${searchTerm}%`);
     }
 
     const { data: teams, error } = await query.order('created_at', { ascending: false });
     if (error) throw error;
 
-    // Fetch members for each team from registrations
-    const { data: members } = await supabase
-      .from('registrations')
-      .select('*')
-      .is('deleted_at', null)
-      .not('team_id', 'is', null);
+    // Members + track titles in parallel.
+    const [{ data: members }, { data: trackRows }] = await Promise.all([
+      supabase
+        .from('registrations')
+        .select('*')
+        .is('deleted_at', null)
+        .not('team_id', 'is', null),
+      supabase.from('event_tracks').select('slug, title').is('deleted_at', null),
+    ]);
 
     const memberList = members || [];
+    const trackTitles = new Map((trackRows || []).map((row) => [row.slug, row.title]));
 
     return (teams || []).map(t => {
       const tmMembers = memberList.filter(m => m.team_id === t.id);
       return {
         ...t,
-        eventTitle: t.events?.title || 'Track Event',
+        // Identical derivation to public.team_reference(uuid).
+        reference: `TM-${String(t.id).replace(/-/g, '').slice(0, 8).toUpperCase()}`,
+        eventTitle: trackTitles.get(t.event_slug) || t.event_slug || 'Track Event',
         members: tmMembers,
         memberCount: tmMembers.length,
       };
@@ -756,6 +878,122 @@ export const adminService = {
     const { data, error } = await supabase.rpc('admin_track_stats');
     if (error) throw error;
     return data || [];
+  },
+
+  // ── Teams (admin) ──
+  async getTeamMembers(teamId) {
+    if (!supabase || !teamId) return [];
+    const { data, error } = await supabase
+      .from('registrations')
+      .select('*')
+      .eq('team_id', teamId)
+      .is('deleted_at', null)
+      .order('is_leader', { ascending: false });
+    if (error) throw error;
+    return data || [];
+  },
+
+  async getTeamRoster() {
+    if (!supabase) return [];
+    const [{ data: teamRows, error: teamError }, { data: regRows }] = await Promise.all([
+      supabase
+        .from('teams')
+        .select('*')
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false }),
+      supabase.from('registrations').select('*').is('deleted_at', null).not('team_id', 'is', null),
+    ]);
+
+    if (teamError) throw teamError;
+
+    const members = regRows || [];
+    return (teamRows || []).map((team) => {
+      const roster = members.filter((m) => m.team_id === team.id);
+      return {
+        ...team,
+        reference: `TM-${String(team.id).replace(/-/g, '').slice(0, 8).toUpperCase()}`,
+        members: roster,
+        leader: roster.find((m) => m.is_leader) || null,
+        memberCount: roster.length,
+      };
+    });
+  },
+
+  /**
+   * Approve, waitlist or reject an entire team. Every member registration is
+   * moved with the team so counts and emails stay consistent.
+   */
+  async reviewTeamAsAdmin(teamId, status, notes = '') {
+    if (!supabase) throw new Error('The admin portal is temporarily unavailable. Please try again shortly.');
+    if (!['approved', 'rejected', 'waitlisted'].includes(status)) {
+      throw new Error('Only approve, waitlist or reject is allowed here.');
+    }
+
+    const curAdmin = await this.getCurrentAdmin();
+
+    const { data: team } = await supabase
+      .from('teams')
+      .select('*')
+      .eq('id', teamId)
+      .maybeSingle();
+
+    if (!team) throw new Error('Team not found.');
+
+    let finalStatus = status;
+    let autoNote = '';
+
+    // Team approval is capacity-gated exactly like a single participant.
+    if (status === 'approved' && team.event_slug) {
+      const { data: track } = await supabase
+        .from('event_tracks')
+        .select('capacity')
+        .eq('slug', team.event_slug)
+        .is('deleted_at', null)
+        .maybeSingle();
+
+      const { count: approvedCount } = await supabase
+        .from('registrations')
+        .select('*', { count: 'exact', head: true })
+        .eq('event_slug', team.event_slug)
+        .eq('status', 'approved')
+        .is('deleted_at', null);
+
+      const size = Number(team.member_count) || 1;
+
+      if (track?.capacity && (approvedCount || 0) + size > track.capacity) {
+        finalStatus = 'waitlisted';
+        autoNote = `[Auto-waitlisted: Event reached maximum capacity (${track.capacity})]`;
+      }
+    }
+
+    const updates = { status: finalStatus, updated_at: new Date().toISOString() };
+    const combinedNotes = [notes, autoNote].filter(Boolean).join('\n');
+    if (combinedNotes) updates.notes = combinedNotes;
+
+    const { error } = await supabase.from('teams').update(updates).eq('id', teamId);
+    if (error) throw error;
+
+    const { data: members } = await supabase
+      .from('registrations')
+      .update({ status: finalStatus, updated_at: new Date().toISOString() })
+      .eq('team_id', teamId)
+      .is('deleted_at', null)
+      .select();
+
+    await logAudit(curAdmin?.email, 'UPDATE_TEAM_STATUS', 'team', teamId, {
+      status: finalStatus,
+      requestedStatus: status,
+      team: `TM-${String(team.id).replace(/-/g, '').slice(0, 8).toUpperCase()}`,
+      members: (members || []).length,
+    });
+
+    // Only the team lead receives the decision email — server-side delivery.
+    if (finalStatus === 'approved') {
+      const lead = (members || []).find((m) => m.is_leader) || (members || [])[0];
+      if (lead?.id) await notifyDecisionOnce(lead.id);
+    }
+
+    return { ...team, ...updates };
   },
 
   /**
@@ -949,6 +1187,7 @@ export const adminService = {
     let query = supabase.from('registrations').select('*', { count: 'exact', head: true }).is('deleted_at', null);
 
     if (targetGroup === 'approved') query = query.eq('status', 'approved');
+    else if (targetGroup === 'endorsed') query = query.eq('status', 'endorsed');
     else if (targetGroup === 'pending') query = query.eq('status', 'pending');
     else if (targetGroup === 'waitlisted') query = query.eq('status', 'waitlisted');
     else if (targetGroup === 'leaders') query = query.eq('is_leader', true);
@@ -1089,7 +1328,7 @@ export const adminService = {
     ]);
 
     const deletedRegs = (regs || []).map(r => ({ ...r, item_type: 'registration', title: `${r.full_name} (${r.user_email})` }));
-    const deletedTeams = (teams || []).map(t => ({ ...t, item_type: 'team', title: `Team: ${t.name}` }));
+    const deletedTeams = (teams || []).map(t => ({ ...t, item_type: 'team', title: `Team TM-${String(t.id).replace(/-/g, '').slice(0, 8).toUpperCase()}` }));
 
     return [...deletedRegs, ...deletedTeams];
   },
@@ -1106,60 +1345,4 @@ export const adminService = {
     await logAudit(curAdmin?.email, 'RESTORE_ITEM', itemType, id);
     return true;
   },
-
-  // CSV Export Helper
-  exportRegistrationsCSV(records) {
-    if (!records || !records.length) {
-      alert('No records available to export.');
-      return false;
-    }
-    const headers = [
-      'Registration ID',
-      'Full Name',
-      'Email',
-      'Phone',
-      'CNIC',
-      'University',
-      'Roll Number',
-      'Gender',
-      'Event',
-      'Event Slug',
-      'Team ID',
-      'Is Leader',
-      'Status',
-      'Referral Code',
-      'Registered At',
-      'Notes'
-    ];
-
-    const rows = records.map(r => [
-      escapeCsvCell(r.id),
-      escapeCsvCell(r.full_name),
-      escapeCsvCell(r.user_email),
-      escapeCsvCell(r.phone),
-      escapeCsvCell(r.cnic),
-      escapeCsvCell(r.university),
-      escapeCsvCell(r.roll_number),
-      escapeCsvCell(r.gender),
-      escapeCsvCell(r.event_name),
-      escapeCsvCell(r.event_slug),
-      escapeCsvCell(r.team_id),
-      escapeCsvCell(r.is_leader ? 'Yes' : 'No'),
-      escapeCsvCell(r.status || 'pending'),
-      escapeCsvCell(r.referral_code),
-      escapeCsvCell(r.created_at),
-      escapeCsvCell(String(r.notes || '').replace(/\n/g, ' ')),
-    ]);
-
-    const csvContent = [headers.join(','), ...rows.map(row => row.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `CITE_Registrations_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    return true;
-  }
 };

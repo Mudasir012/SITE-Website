@@ -41,14 +41,26 @@ CREATE TABLE IF NOT EXISTS public.events (
 CREATE TABLE IF NOT EXISTS public.teams (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     event_id UUID REFERENCES public.events(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
+    name TEXT,
     leader_email TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'disqualified')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'endorsed', 'approved', 'rejected', 'waitlisted', 'disqualified')),
     notes TEXT,
     deleted_at TIMESTAMPTZ DEFAULT NULL,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Team registration columns (see supabase/teams-registration.sql).
+-- Teams are keyed by event_slug because public registrations never set event_id.
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS event_slug TEXT;
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS referral_code TEXT;
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS university TEXT;
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS leader_registration_id UUID;
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS member_count INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS ambassador_reviewed_by UUID
+    REFERENCES public.ambassadors(id) ON DELETE SET NULL;
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS ambassador_reviewed_at TIMESTAMPTZ;
+ALTER TABLE public.teams ALTER COLUMN event_id DROP NOT NULL;
 
 -- 5. Registrations Table
 CREATE TABLE IF NOT EXISTS public.registrations (
@@ -67,7 +79,7 @@ CREATE TABLE IF NOT EXISTS public.registrations (
     is_leader BOOLEAN DEFAULT FALSE,
     referral_code TEXT,
     notes TEXT,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'waitlisted')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'endorsed', 'approved', 'rejected', 'waitlisted')),
     deleted_at TIMESTAMPTZ DEFAULT NULL,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -952,6 +964,81 @@ $$;
 
 REVOKE ALL ON FUNCTION public.admin_track_stats() FROM public;
 GRANT EXECUTE ON FUNCTION public.admin_track_stats() TO authenticated;
+
+-- Teams are identified by a stable short reference derived from the row id.
+CREATE OR REPLACE FUNCTION public.team_reference(p_id UUID)
+RETURNS TEXT LANGUAGE sql IMMUTABLE AS $
+  SELECT 'TM-' || upper(substr(replace(p_id::text, '-', ''), 1, 8));
+$;
+
+REVOKE ALL ON FUNCTION public.team_reference(UUID) FROM public;
+GRANT EXECUTE ON FUNCTION public.team_reference(UUID) TO anon, authenticated;
+
+-- Institutions come only from approved ambassadors (see supabase/teams-registration.sql).
+CREATE OR REPLACE FUNCTION public.list_public_institutions()
+RETURNS TABLE (university TEXT)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT DISTINCT btrim(a.university)
+  FROM public.ambassadors a
+  WHERE a.status = 'approved'
+    AND a.deleted_at IS NULL
+    AND coalesce(btrim(a.university), '') <> ''
+  ORDER BY 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.list_public_institutions() FROM public;
+GRANT EXECUTE ON FUNCTION public.list_public_institutions() TO anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.get_ambassador_teams()
+RETURNS TABLE (
+  id UUID, reference TEXT, event_slug TEXT, event_name TEXT, university TEXT,
+  status TEXT, member_count INTEGER, leader_name TEXT, leader_email TEXT,
+  leader_phone TEXT, created_at TIMESTAMPTZ, ambassador_reviewed_at TIMESTAMPTZ,
+  members JSONB
+)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_amb public.ambassadors%rowtype;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Sign in to access the ambassador portal.' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT a.* INTO v_amb FROM public.ambassadors a
+  WHERE a.user_id = auth.uid() AND a.status = 'approved' AND a.deleted_at IS NULL
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No approved ambassador profile is linked to this account.' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    t.id, public.team_reference(t.id), t.event_slug,
+    coalesce(e.title, t.event_slug, 'CITE 2026 Event')::TEXT,
+    t.university, t.status, t.member_count,
+    lead.full_name, t.leader_email, lead.phone,
+    t.created_at, t.ambassador_reviewed_at,
+    coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id', r.id, 'full_name', r.full_name, 'user_email', r.user_email,
+        'phone', r.phone, 'cnic', r.cnic, 'is_leader', r.is_leader, 'status', r.status
+      ) ORDER BY r.is_leader DESC, r.created_at ASC)
+      FROM public.registrations r
+      WHERE r.team_id = t.id AND r.deleted_at IS NULL
+    ), '[]'::jsonb)
+  FROM public.teams t
+  LEFT JOIN public.registrations lead ON lead.id = t.leader_registration_id
+  LEFT JOIN public.event_tracks e ON e.slug = t.event_slug AND e.deleted_at IS NULL
+  WHERE t.deleted_at IS NULL
+    AND upper(t.referral_code) = upper(v_amb.referral_code)
+  ORDER BY t.created_at DESC
+  LIMIT 300;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_ambassador_teams() FROM public;
+GRANT EXECUTE ON FUNCTION public.get_ambassador_teams() TO authenticated;
 
 -- Seed Initial Hackathon Events
 INSERT INTO public.events (title, slug, category, description, venue, start_date, end_date, registration_deadline, capacity, min_team_size, max_team_size, rules, registration_open)

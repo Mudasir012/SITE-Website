@@ -49,8 +49,16 @@ Run these files once in the Supabase SQL Editor, in this order:
    pages, and `admin_track_stats()` for per-track registration counts. It also
    re-creates `register_for_event(...)` so a track the admin closes rejects new
    registrations.
-8. `supabase/microsoft-graph-token-store.sql` — adds the backend-only encrypted
-   refresh-token row used by the delegated Microsoft Graph mail provider.
+8. `supabase/teams-registration.sql` — turns `teams` into a first-class record
+   keyed by `event_slug`, adds `list_public_institutions()` (institutions come
+   only from approved ambassadors) and `register_team_for_event(jsonb)`, which
+   creates the team, the lead, and every member registration in one transaction.
+   It also adds the institution parameter to `register_for_event(...)`.
+9. `supabase/teams-review.sql` — adds `get_ambassador_teams()` and
+   `ambassador_review_team(uuid, text)` so an ambassador can approve or reject a
+   whole team, and extends `get_ambassador_referrals()` with team context.
+10. `supabase/microsoft-graph-token-store.sql` — adds the backend-only encrypted
+    refresh-token row used by the delegated Microsoft Graph mail provider.
 
 The anon key still cannot read or write the registration tables directly. Fresh
 projects can run `supabase/schema.sql` instead, which includes all of the above.
@@ -72,6 +80,40 @@ The ambassador portal lives at `/ambassador`. The flow is:
    password. **Forgot password?** asks the backend to email a one-time
    `/ambassador/setup?reset_token=...` link, which also goes directly to the
    site and does not depend on Supabase's redirect URL allow-list.
+
+### Page-in-page, not popups
+
+Anything a person needs to read or fill in renders as a page, never a modal
+dialog. Registration lives at `/tracks/:slug/register` as a real route (with
+working browser back), and the admin/ambassador detail and edit views swap the
+panel in place using `src/components/PagePanel.jsx` — breadcrumb, back control,
+and normal document scroll.
+
+Only destructive confirmations still use a small dialog. An approved or rejected
+entry shows a read-only decision summary instead of action buttons.
+
+### Team registrations
+
+The public registration form starts with a **Solo / Team** toggle. Solo entries
+register one person. Team entries register a lead plus members, capped by the
+track's `max_team_size` (parsed from the shipped "1 – 3 members" prose until an
+admin sets an explicit limit). One team row plus one registration row per member
+are created together, so counts, capacity and reviews stay consistent.
+
+Institutions in the form come from `list_public_institutions()` — only
+universities that have an approved campus ambassador — which gives admins a
+reliable university filter later.
+
+Ambassadors get a **Solo / Teams** toggle, one row per entry, and a roster drawer
+showing every member. Approving a team moves all members at once and respects
+track capacity (a full track waitlists the team). Admins get the same grouping
+plus a university filter, and the detail modal shows the roster.
+
+When an entry is approved, the backend at `POST /api/notifications/decision`
+emails a confirmation with the track's venue and timings. For teams only the
+team lead is emailed. The endpoint re-reads the decision from the database and
+verifies the caller is an admin or the owning ambassador, so the browser can
+never trigger an email for someone else.
 
 ### Referral review
 

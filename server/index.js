@@ -7,6 +7,7 @@ import { assertBackendConfiguration, config } from './config.js';
 import { logger } from './logger.js';
 import ambassadorsRouter from './routes/ambassadors.js';
 import emailRouter from './routes/email.js';
+import notificationsRouter from './routes/notifications.js';
 import { emailService } from './services/email.js';
 
 const app = express();
@@ -51,6 +52,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/email', emailRouter);
 app.use('/api/ambassadors', ambassadorsRouter);
+app.use('/api/notifications', notificationsRouter);
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Not found.' });

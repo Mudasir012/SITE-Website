@@ -50,13 +50,23 @@ export async function sendEmail({ to, subject, html, text, accessToken }) {
 }
 
 /**
- * Participant Approval Email Template
+ * Participant / team approval email. For teams, only the team lead receives it
+ * and the roster size plus venue/timing details are included.
  */
-export async function sendRegistrationApprovalEmail({ to, fullName, eventTitle, venue, dates, accessToken }) {
+export async function sendRegistrationApprovalEmail({
+  to,
+  fullName,
+  eventTitle,
+  venue,
+  dates,
+  teamName = '',
+  accessToken,
+}) {
   const safeName = escapeHtml(fullName);
   const safeTitle = escapeHtml(eventTitle || 'Flagship Hackathon');
   const safeVenue = escapeHtml(venue || 'CS Complex, COMSATS Abbottabad');
   const safeDates = escapeHtml(dates || 'December 2026');
+  const safeTeam = teamName ? escapeHtml(teamName) : '';
 
   const html = `
     <!DOCTYPE html>
@@ -80,14 +90,24 @@ export async function sendRegistrationApprovalEmail({ to, fullName, eventTitle, 
           </div>
           <div class="body">
             <p>Dear <strong>${safeName}</strong>,</p>
-            <p>Congratulations! Your registration for <strong>${safeTitle}</strong> has been officially approved and verified by the administrative committee.</p>
+            <p>Congratulations! ${
+              safeTeam
+                ? `Your team entry <strong>${safeTeam}</strong> has been officially approved for`
+                : 'Your registration has been officially approved for'
+            } <strong>${safeTitle}</strong> and verified by the organizing committee.</p>
 
             <div class="details">
+              ${safeTeam ? `<div><strong>Team reference:</strong> ${safeTeam}</div>` : ''}
               <div><strong>Track:</strong> ${safeTitle}</div>
               <div><strong>Venue:</strong> ${safeVenue}</div>
-              <div><strong>Event Window:</strong> ${safeDates}</div>
+              <div><strong>Timing:</strong> ${safeDates}</div>
             </div>
 
+            ${
+              safeTeam
+                ? '<p>As the team lead, you are the point of contact for your team. Please share this confirmation with your members.</p>'
+                : ''
+            }
             <p>Please bring your original University Student ID Card with you for on-desk verification on arrival.</p>
             <p>Best regards,<br><strong>CITE 2026 Directorate</strong></p>
           </div>
@@ -99,11 +119,19 @@ export async function sendRegistrationApprovalEmail({ to, fullName, eventTitle, 
     </html>
   `;
 
+  const subject = safeTeam
+    ? `Team ${teamName} approved — CITE 2026 (${safeTitle})`
+    : `Congratulations! Your CITE 2026 Registration is Approved (${safeTitle})`;
+
+  const text = safeTeam
+    ? `Dear ${fullName},\n\nYour team entry ${teamName} has been officially approved for ${eventTitle}.\n\nTrack: ${eventTitle}\nVenue: ${venue}\nTiming: ${dates}\n\nAs team lead you are the point of contact. Please share this with your members.\n\nCOMSATS University Abbottabad`
+    : `Dear ${fullName},\n\nYour registration for ${eventTitle} has been officially approved.\n\nVenue: ${venue}\nDates: ${dates}\n\nCOMSATS University Abbottabad`;
+
   return sendEmail({
     to,
-    subject: `Congratulations! Your CITE 2026 Registration is Approved (${safeTitle})`,
+    subject,
     html,
-    text: `Dear ${fullName},\n\nYour registration for ${eventTitle} has been officially approved.\n\nVenue: ${venue}\nDates: ${dates}\n\nCOMSATS University Abbottabad`,
+    text,
     accessToken,
   });
 }

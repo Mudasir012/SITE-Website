@@ -4,11 +4,12 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { event as siteEvent } from '../data/event.js';
 import { useTracks } from '../lib/tracks.js';
 import { publicService } from '../lib/supabase';
-import RegistrationModal from '../components/RegistrationModal.jsx';
+import RegistrationPanel from '../components/RegistrationPanel.jsx';
 
-export default function EventDetailPage({ slug, onNavigate }) {
+export default function EventDetailPage({ slug, onNavigate, mode = 'overview' }) {
   const reduced = useReducedMotion();
-  const [registerOpen, setRegisterOpen] = useState(false);
+  // 'overview' shows the event; 'register' swaps in the in-page form.
+  const isRegistering = mode === 'register';
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const { getBySlug, loading: tracksLoading } = useTracks();
   const item = getBySlug(slug);
@@ -35,7 +36,11 @@ export default function EventDetailPage({ slug, onNavigate }) {
   const canRegister = trackOpen;
 
   const openRegistration = () => {
-    if (canRegister) setRegisterOpen(true);
+    if (canRegister) onNavigate('event', `/tracks/${slug}/register`);
+  };
+
+  const closeRegistration = () => {
+    onNavigate('event', `/tracks/${slug}`);
   };
 
   if (!item) {
@@ -76,6 +81,44 @@ export default function EventDetailPage({ slug, onNavigate }) {
   const accentText = isTrackA ? 'text-arcade-violet' : 'text-arcade-limeHot';
   const accentBg = isTrackA ? 'bg-arcade-violet text-white' : 'bg-arcade-limeHot text-white';
   const accentBorder = isTrackA ? 'border-arcade-violet/40' : 'border-arcade-limeHot/40';
+
+  // The registration form takes over the page instead of opening a dialog.
+  if (isRegistering) {
+    if (!canRegister) {
+      return (
+        <div className="min-h-[70vh] bg-arcade-ink py-24 font-display text-arcade-bone">
+          <div className="wrap max-w-2xl">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-arcade-lime">
+              Registration closed
+            </p>
+            <h1 className="mt-3 text-3xl font-bold uppercase tracking-[-0.04em] sm:text-4xl">
+              {item.name}
+            </h1>
+            <p className="mt-4 text-sm leading-relaxed text-arcade-mute">
+              Registration for this event is not open right now. Check back later or contact the
+              organizing committee.
+            </p>
+            <button
+              type="button"
+              onClick={closeRegistration}
+              className="mt-8 inline-flex items-center gap-2 bg-arcade-lime px-6 py-3.5 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform hover:-translate-y-0.5"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back to event
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-h-screen bg-arcade-ink pb-24 pt-10 font-display text-arcade-bone sm:pt-14">
+        <div className="wrap">
+          <RegistrationPanel event={item} onBack={closeRegistration} />
+        </div>
+      </div>
+    );
+  }
 
   const formatTrackDate = (value) => {
     if (!value) return null;
@@ -351,11 +394,6 @@ export default function EventDetailPage({ slug, onNavigate }) {
           </aside>
         </section>
       </div>
-
-      <RegistrationModal
-        open={registerOpen}
-        event={item}
-        onClose={() => setRegisterOpen(false)}
-      />    </div>
+    </div>
   );
 }

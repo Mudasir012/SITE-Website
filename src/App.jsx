@@ -45,7 +45,11 @@ function getRouteFromPath() {
   const first = (segments[0] || '').replace(/\.html$/, '');
 
   if (first === 'tracks' && segments[1]) {
-    return { page: 'event', eventSlug: decodeURIComponent(segments[1]) };
+    return {
+      page: 'event',
+      eventSlug: decodeURIComponent(segments[1]),
+      eventMode: segments[2] === 'register' ? 'register' : 'overview',
+    };
   }
 
   if (first === 'ambassador' && segments[1] === 'setup') {
@@ -95,10 +99,12 @@ export default function App() {
     }
 
     if (pageId === 'event' && customPath) {
-      const slug = customPath.split('/').filter(Boolean)[1] || '';
-      setRoute({ page: 'event', eventSlug: slug });
+      const parts = customPath.split('/').filter(Boolean);
+      const slug = parts[1] || '';
+      const eventMode = parts[2] === 'register' ? 'register' : 'overview';
+      setRoute({ page: 'event', eventSlug: slug, eventMode });
     } else {
-      setRoute({ page: pageId, eventSlug: '' });
+      setRoute({ page: pageId, eventSlug: '', eventMode: 'overview' });
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
@@ -114,7 +120,13 @@ export default function App() {
       case 'tracks':
         return <TracksPage onNavigate={handleNavigate} />;
       case 'event':
-        return <EventDetailPage slug={route.eventSlug} onNavigate={handleNavigate} />;
+        return (
+          <EventDetailPage
+            slug={route.eventSlug}
+            mode={route.eventMode || 'overview'}
+            onNavigate={handleNavigate}
+          />
+        );
       case 'schedule':
         return <SchedulePage onNavigate={handleNavigate} />;
       case 'faq':
@@ -148,7 +160,7 @@ export default function App() {
         {!isBareShell && <Navbar activePage={activePage === 'event' ? 'tracks' : activePage} onNavigate={handleNavigate} />}
         <main className="flex-1">
           <AnimatePresence mode="wait" initial={false}>
-            <PageTransition key={activePage === 'event' ? `event-${route.eventSlug}` : activePage}>
+            <PageTransition key={activePage === 'event' ? `event-${route.eventSlug}-${route.eventMode || 'overview'}` : activePage}>
               <Suspense fallback={<div className="min-h-[100vh] flex items-center justify-center font-mono text-xs text-ivory/50" aria-busy="true">Loading CITE...</div>}>
                 {renderPage()}
               </Suspense>
