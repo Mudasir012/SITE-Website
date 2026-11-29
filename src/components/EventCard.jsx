@@ -94,7 +94,7 @@ export default function EventCard({
           <span aria-hidden="true" className="absolute inset-0 bg-arcade-ink/25" />
           <span aria-hidden="true" className="absolute right-3 top-3 flex h-7 items-center justify-center border border-white/15 bg-arcade-ink/80 px-1.5">
             <img
-              src="/CITE_New_Logo_White.png"
+              src={`${import.meta.env.BASE_URL}CITE_New_Logo_White.png`}
               alt=""
               loading="lazy"
               decoding="async"

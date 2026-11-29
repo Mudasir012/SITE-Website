@@ -23,7 +23,7 @@ export default function Footer({ onNavigate }) {
             className="group flex shrink-0 items-center text-left"
           >
             <img
-              src="/CITE_New_Logo_White.png"
+              src={`${import.meta.env.BASE_URL}CITE_New_Logo_White.png`}
               alt="CITE 2026"
               className="h-10 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
             />

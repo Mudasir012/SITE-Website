@@ -3,6 +3,9 @@ import path from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// The site is hosted under a sub-path, so every public asset URL must include it.
+const BASE_PATH = '/cite/';
+
 // Automatically exposes every image inside public/Slideshow Images as virtual:slideshow-images.
 function slideshowImagesPlugin() {
   const virtualId = 'virtual:slideshow-images';
@@ -15,7 +18,7 @@ function slideshowImagesPlugin() {
       .readdirSync(dir)
       .filter((file) => /\.(png|jpe?g|webp|avif|gif)$/i.test(file))
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-      .map((file) => encodeURI(`/Slideshow Images/${file}`));
+      .map((file) => encodeURI(`${BASE_PATH}Slideshow Images/${file}`));
   };
 
   return {
@@ -46,13 +49,16 @@ function slideshowImagesPlugin() {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   return {
+    base: BASE_PATH,
     plugins: [react(), slideshowImagesPlugin()],
     server: {
-      // Local API requests go to the Express email backend.
+      // Local API requests go to the Express backend, mirroring Nginx's
+      // /cite/api/ -> backend mapping (prefix is stripped before it arrives).
       proxy: {
-        '/api': {
+        '/cite/api': {
           target: `http://localhost:${env.PORT || 3001}`,
           changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/cite\/api/, ''),
         },
       },
     },

@@ -14,7 +14,7 @@ export function AuthShell({ title, subtitle, action, wide = false, children }) {
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 flex items-center justify-center">
               <img
-                src="/CUI%20Logo.png"
+                src={`${import.meta.env.BASE_URL}CUI%20Logo.png`}
                 alt="COMSATS University Islamabad"
                 className="h-10 w-10 object-contain"
               />

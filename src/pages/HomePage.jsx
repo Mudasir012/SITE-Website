@@ -127,7 +127,7 @@ function HeroPass() {
           >
             <span className="flex h-11 items-center justify-center bg-arcade-ink px-2.5">
               <img
-                src="/CITE_New_Logo_White.png"
+                src={`${import.meta.env.BASE_URL}CITE_New_Logo_White.png`}
                 alt=""
                 loading="lazy"
                 decoding="async"

@@ -1,4 +1,8 @@
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+// Same-origin by default: the API lives under the app's base path (`/cite/api`),
+// which is what the Nginx deployment proxies to the Express backend.
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.BASE_URL || '/').replace(/\/+$/, '')
+).replace(/\/+$/, '');
 
 function reasonFrom(data, status) {
   const reason = data?.error?.message || data?.error || data?.message;

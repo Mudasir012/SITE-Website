@@ -4,14 +4,22 @@ import {
   sendBroadcastEmail,
 } from './email.js';
 
-const supabaseUrl = __SUPABASE_URL__;
+const projectUrl = __SUPABASE_URL__;
 const supabaseAnonKey = __SUPABASE_ANON_KEY__;
 
+// The deployment's Content-Security-Policy allows `connect-src 'self'`, so the
+// browser cannot reach the Supabase host directly. The backend exposes the
+// Supabase Auth and REST APIs at <base>/api/supabase, which Nginx proxies.
+const BASE_PATH = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+const supabaseUrl = projectUrl
+  ? `${window.location.origin}${BASE_PATH}/api/supabase`
+  : projectUrl;
+
 export const isSupabaseConfigured = Boolean(
-  supabaseUrl && 
+  projectUrl && 
   supabaseAnonKey && 
-  supabaseUrl.startsWith('http') && 
-  !supabaseUrl.includes('your-project-id')
+  projectUrl.startsWith('http') && 
+  !projectUrl.includes('your-project-id')
 );
 
 export const supabase = isSupabaseConfigured
@@ -517,8 +525,9 @@ export const adminService = {
 
   async resetPassword(email) {
     if (!supabase) throw new Error('The admin portal is temporarily unavailable. Please try again shortly.');
+    const basePath = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/admin`,
+      redirectTo: `${window.location.origin}${basePath}/admin`,
     });
     if (error) throw error;
     await logAudit(email, 'PASSWORD_RESET_REQUESTED', 'auth', email, { email });

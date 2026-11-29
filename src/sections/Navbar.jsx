@@ -33,13 +33,13 @@ export default function Navbar({ activePage, onNavigate }) {
           aria-label="CITE 2026 — home"
         >
           <img
-            src="/CITE_New_Logo_White.png"
+            src={`${import.meta.env.BASE_URL}CITE_New_Logo_White.png`}
             alt="CITE 2026"
             className="h-9 w-auto shrink-0 object-contain sm:h-10"
           />
           <span aria-hidden="true" className="h-7 w-px rounded-full bg-white/75 sm:h-8" />
           <img
-            src="/CUI%20Logo.png"
+            src={`${import.meta.env.BASE_URL}CUI%20Logo.png`}
             alt="COMSATS University Islamabad"
             className="h-9 w-9 shrink-0 rounded-full object-contain sm:h-10 sm:w-10"
           />

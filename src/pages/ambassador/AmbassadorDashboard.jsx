@@ -402,7 +402,7 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2.5">
             <img
-              src="/CUI%20Logo.png"
+              src={`${import.meta.env.BASE_URL}CUI%20Logo.png`}
               alt="COMSATS University Islamabad"
               className="h-9 w-9 object-contain"
             />

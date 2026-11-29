@@ -7,8 +7,8 @@ export const config = {
 
 /**
  * Vercel rewrites /api/:path* to this single function and passes the original
- * API path as `route`. Restore that path so the existing Express router can
- * handle /api/health, /api/email/*, and /api/ambassadors/* unchanged.
+ * API path as `route`. The Express routers are mounted at the root (Nginx strips
+ * /cite/api/ before proxying), so restore that stripped path here.
  */
 function getRewrittenRoute(req) {
   const fromQuery = req.query?.route;
@@ -25,7 +25,7 @@ export default function handler(req, res) {
   if (route) {
     const url = new URL(req.url || '/', 'http://localhost');
     url.searchParams.delete('route');
-    req.url = `/api/${route}${url.search}`;
+    req.url = `/${route}${url.search}`;
   }
 
   return app(req, res);

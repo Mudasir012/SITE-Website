@@ -76,8 +76,12 @@ export default function AmbassadorPortal({ onBackToSite, onNavigate }) {
   const [error, setError] = useState('');
 
   const goToSetup = () => {
-    if (onNavigate) onNavigate('ambassadorSetup', '/ambassador/setup');
-    else window.location.assign('/ambassador/setup');
+    if (onNavigate) {
+      onNavigate('ambassadorSetup', '/ambassador/setup');
+      return;
+    }
+    const basePath = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+    window.location.assign(`${basePath}/ambassador/setup`);
   };
 
   const loadAccount = useCallback(async (currentUser) => {

@@ -54,6 +54,7 @@ export const config = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProduction: (process.env.NODE_ENV || 'development') === 'production',
   port: Number(process.env.PORT || 3001),
+  host: (process.env.HOST || '127.0.0.1').trim(),
   appUrl,
 
   supabaseUrl: process.env.SUPABASE_URL || '',
