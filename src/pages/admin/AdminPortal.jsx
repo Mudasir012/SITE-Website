@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   Users,
   Shield,
+  CreditCard,
   Mail,
   BarChart3,
   Award,
@@ -18,6 +19,7 @@ import AdminAuth from './AdminAuth';
 import AdminDashboard from './AdminDashboard';
 import AdminRegistrations from './AdminRegistrations';
 import AdminTeams from './AdminTeams';
+import AdminFinance from './AdminFinance';
 import AdminCommunication from './AdminCommunication';
 import AdminReports from './AdminReports';
 import AdminAmbassadors from './AdminAmbassadors';
@@ -113,6 +115,7 @@ export default function AdminPortal({ onBackToSite }) {
     { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
     { id: 'registrations', label: 'Registrations', icon: Users },
     { id: 'teams', label: 'Teams Management', icon: Shield },
+    { id: 'finance', label: 'Team Finance', icon: CreditCard },
     { id: 'tracks', label: 'Event Page Tracks', icon: Layers },
     { id: 'communication', label: 'Communication Hub', icon: Mail },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
@@ -246,6 +249,7 @@ export default function AdminPortal({ onBackToSite }) {
               />
             )}
             {currentTab === 'teams' && <AdminTeams />}
+            {currentTab === 'finance' && <AdminFinance />}
             {currentTab === 'tracks' && <AdminTracks />}
             {currentTab === 'communication' && <AdminCommunication />}
             {currentTab === 'reports' && <AdminReports />}

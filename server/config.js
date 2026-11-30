@@ -65,6 +65,11 @@ export const config = {
   msGraphTenantId: (process.env.MS_GRAPH_TENANT_ID || '').trim(),
   msGraphClientId: (process.env.MS_GRAPH_CLIENT_ID || '').trim(),
   msGraphSenderEmail: (process.env.MS_GRAPH_SENDER_EMAIL || 'cite@cuiatd.edu.pk').trim(),
+  financeAdminEmail: (
+    process.env.FINANCE_ADMIN_EMAIL ||
+    process.env.MS_GRAPH_SENDER_EMAIL ||
+    'cite@cuiatd.edu.pk'
+  ).trim(),
   msGraphScope: normalizeGraphScope(process.env.MS_GRAPH_SCOPE || DEFAULT_GRAPH_SCOPE),
   msGraphTokenEncryptionKey: (process.env.MS_GRAPH_TOKEN_ENCRYPTION_KEY || '').trim(),
 
