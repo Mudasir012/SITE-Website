@@ -7,6 +7,7 @@ import { assertBackendConfiguration, config } from './config.js';
 import { logger } from './logger.js';
 import ambassadorsRouter from './routes/ambassadors.js';
 import emailRouter from './routes/email.js';
+import financeRouter from './routes/finance.js';
 import notificationsRouter from './routes/notifications.js';
 import { supabaseProxy } from './routes/supabaseProxy.js';
 import { emailService } from './services/email.js';
@@ -54,8 +55,10 @@ app.use(
 
 // Nginx strips /cite/api/ before proxying here, so the routers live at the root.
 // The Supabase gateway is mounted before the JSON parser because it forwards the
-// raw request body untouched.
+// raw request body untouched. Finance manages its own JSON body limits so the
+// 3 MB receipt upload endpoint does not widen the global 1 MB limit.
 app.use('/supabase', supabaseProxy);
+app.use('/finance', financeRouter);
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', (req, res) => {
@@ -85,6 +88,14 @@ app.use((error, req, res, next) => {
 
   if (error?.message === 'Origin is not allowed by CORS.') {
     return res.status(403).json({ error: 'Origin is not allowed.' });
+  }
+
+  if (error?.status === 413 || error?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request payload is too large.' });
+  }
+
+  if (error?.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON request body.' });
   }
 
   return res.status(500).json({ error: 'Internal server error.' });

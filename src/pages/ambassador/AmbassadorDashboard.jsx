@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Copy,
+  CreditCard,
   ExternalLink,
   Loader2,
   LogOut,
@@ -20,6 +21,7 @@ import {
 import { useTracks } from '../../lib/tracks.js';
 import { ambassadorService } from '../../lib/supabase.js';
 import PagePanel from '../../components/PagePanel.jsx';
+import AmbassadorFinancePanel from './AmbassadorFinancePanel.jsx';
 
 const formatCnic = (value) => {
   const digits = String(value || '').replace(/\D/g, '');
@@ -68,6 +70,8 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [activeTeam, setActiveTeam] = useState(null);
+  const [section, setSection] = useState('referrals');
+  const [financeTeamId, setFinanceTeamId] = useState(null);
 
   const loadReferrals = async () => {
     try {
@@ -475,6 +479,44 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
             </span>
           </div>
 
+          <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm text-xs">
+            <button
+              type="button"
+              onClick={() => setSection('referrals')}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 font-bold transition-colors ${
+                section === 'referrals'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              Referrals &amp; Endorsements
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFinanceTeamId(null);
+                setSection('finance');
+              }}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 font-bold transition-colors ${
+                section === 'finance'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              Delegation &amp; Finance ({teamCount})
+            </button>
+          </div>
+
+          {section === 'finance' ? (
+            <AmbassadorFinancePanel
+              initialTeamId={financeTeamId}
+              onTeamsUpdated={loadReferrals}
+            />
+          ) : (
+            <>
+
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {statCards.map(({ label, value, note, icon: Icon, accent }) => (
               <div
@@ -807,6 +849,8 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
               details are visible only to you
             </p>
           </div>
+            </>
+          )}
 
           <div className="flex items-center justify-between pt-1">
             <a

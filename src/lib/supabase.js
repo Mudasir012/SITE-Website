@@ -1,4 +1,4 @@
-﻿import { createClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 import { apiFetch } from './api.js';
 import {
   sendBroadcastEmail,
@@ -101,13 +101,15 @@ export function looksLikeReference(term) {
   return referenceSearchPatterns(term).length > 0;
 }
 
-async function getAdminAccessToken() {
+export async function getAccessToken() {
   if (!supabase) return null;
   const {
     data: { session },
   } = await supabase.auth.getSession();
   return session?.access_token || null;
 }
+
+const getAdminAccessToken = getAccessToken;
 
 /**
  * Ask the backend to email an approved participant or team lead. Delivery
@@ -1107,6 +1109,33 @@ export const adminService = {
     }
 
     return { ...team, ...updates };
+  },
+
+  /**
+   * Approve, waitlist or reject an individual team member (used when a new
+   * member is added to an existing team after initial team review).
+   */
+  async reviewTeamMemberAsAdmin(teamId, memberId, status) {
+    if (!supabase) throw new Error('The admin portal is temporarily unavailable. Please try again shortly.');
+    if (!['approved', 'rejected', 'waitlisted'].includes(status)) {
+      throw new Error('Only approve, waitlist or reject is allowed here.');
+    }
+
+    const updated = await this.updateRegistrationStatus(memberId, status);
+
+    const { count } = await supabase
+      .from('registrations')
+      .select('*', { count: 'exact', head: true })
+      .eq('team_id', teamId)
+      .is('deleted_at', null)
+      .neq('status', 'rejected');
+
+    await supabase
+      .from('teams')
+      .update({ member_count: Math.max(1, count || 1), updated_at: new Date().toISOString() })
+      .eq('id', teamId);
+
+    return updated;
   },
 
   /**

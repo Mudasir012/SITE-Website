@@ -89,6 +89,23 @@ export default function AdminTeams() {
     });
   };
 
+  const handleMemberDecision = (teamId, memberId, memberName, decision) => {
+    const isReject = decision === 'rejected';
+    setConfirmModal({
+      isOpen: true,
+      title: isReject ? `Reject Member "${memberName}"` : `Approve Member "${memberName}"`,
+      message: isReject
+        ? `Reject "${memberName}" from participating in this team? Rejected members are excluded from billing.`
+        : `Approve "${memberName}" for participation (subject to track capacity)?`,
+      isDestructive: isReject,
+      action: async () => {
+        await adminService.reviewTeamMemberAsAdmin(teamId, memberId, decision);
+        setConfirmModal(prev => ({ ...prev, isOpen: false }));
+        loadData();
+      },
+    });
+  };
+
   const handleSoftDeleteTeam = (teamId, teamName) => {
     setConfirmModal({
       isOpen: true,
@@ -170,26 +187,59 @@ export default function AdminTeams() {
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3"
                   >
                     <div className="min-w-0">
-                      <p className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">
                         {m.full_name}
                         {m.is_leader && (
                           <span className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-800">
                             Leader
                           </span>
                         )}
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                            m.status === 'approved'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                              : m.status === 'endorsed'
+                                ? 'border-sky-200 bg-sky-50 text-sky-700'
+                                : m.status === 'rejected'
+                                  ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                  : 'border-amber-200 bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          {m.status || 'pending'}
+                        </span>
                       </p>
                       <p className="mt-0.5 font-mono text-[11px] text-slate-500">
                         {m.user_email} · {m.phone}
                       </p>
                     </div>
 
-                    <button
-                      onClick={() => handleRemoveMember(activeTeam.id, m.id, m.full_name)}
-                      className="flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50"
-                    >
-                      <UserMinus className="h-3.5 w-3.5" />
-                      Remove
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {['pending', 'endorsed'].includes(m.status) && (
+                        <>
+                          <button
+                            onClick={() => handleMemberDecision(activeTeam.id, m.id, m.full_name, 'approved')}
+                            className="flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+                          >
+                            <CheckCircle className="h-3.5 w-3.5" />
+                            Approve
+                          </button>
+                          <button
+                            onClick={() => handleMemberDecision(activeTeam.id, m.id, m.full_name, 'rejected')}
+                            className="flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            Reject
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={() => handleRemoveMember(activeTeam.id, m.id, m.full_name)}
+                        className="flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50"
+                      >
+                        <UserMinus className="h-3.5 w-3.5" />
+                        Remove
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -340,6 +390,11 @@ export default function AdminTeams() {
                 <div className="mt-4 pt-3 border-t border-slate-100">
                   <div className="flex justify-between items-center text-[11px] text-slate-400 font-semibold mb-2">
                     <span>Enrolled Roster: {tm.memberCount} member(s)</span>
+                    {tm.members.some((m) => ['pending', 'endorsed'].includes(m.status)) && (
+                      <span className="text-[10px] font-bold text-amber-600">
+                        {tm.members.filter((m) => ['pending', 'endorsed'].includes(m.status)).length} awaiting approval
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {tm.members.length === 0 ? (

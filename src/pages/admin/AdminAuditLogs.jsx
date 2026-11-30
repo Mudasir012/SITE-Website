@@ -116,6 +116,11 @@ export default function AdminAuditLogs() {
               <option value="all">All Entity Actions</option>
               <option value="registration">Registrations</option>
               <option value="team">Teams</option>
+              <option value="team_finance">Team Finance</option>
+              <option value="finance_invoice">Finance Invoices</option>
+              <option value="finance_payment">Finance Payments</option>
+              <option value="finance_email">Finance Emails</option>
+              <option value="site_settings">Site Settings</option>
               <option value="event_track">Event Tracks</option>
               <option value="admin">Admin Accounts</option>
               <option value="announcement">Announcements</option>

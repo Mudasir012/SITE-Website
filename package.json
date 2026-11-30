@@ -12,7 +12,8 @@
     "start:server": "node server/index.js",
     "preview": "vite preview",
     "test": "node --test",
-    "provision:graph-token": "node server/scripts/provision-graph-token.mjs"
+    "provision:graph-token": "node server/scripts/provision-graph-token.mjs",
+    "migrate:finance": "node scripts/run-finance-migrations.mjs"
   },
   "engines": {
     "node": ">=20"
