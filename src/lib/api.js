@@ -1,5 +1,5 @@
-// Same-origin by default: the API lives under the app's base path (`/cite/api`),
-// which is what the Nginx deployment proxies to the Express backend.
+// Same-origin by default: the API lives under the app's base path (`/api` at
+// the domain root), which Vercel rewrites to the Express backend in api/index.js.
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || (import.meta.env.BASE_URL || '/').replace(/\/+$/, '')
 ).replace(/\/+$/, '');

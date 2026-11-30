@@ -3,8 +3,10 @@ import path from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// The site is hosted under a sub-path, so every public asset URL must include it.
-const BASE_PATH = '/cite/';
+// The site is served from the domain root (Vercel). A sub-path base such as
+// '/cite/' would point every asset at /cite/assets/*, which does not exist in
+// the deployment and falls through to the SPA rewrite (served as text/html).
+const BASE_PATH = '/';
 
 // Automatically exposes every image inside public/Slideshow Images as virtual:slideshow-images.
 function slideshowImagesPlugin() {
@@ -52,13 +54,14 @@ export default defineConfig(({ mode }) => {
     base: BASE_PATH,
     plugins: [react(), slideshowImagesPlugin()],
     server: {
-      // Local API requests go to the Express backend, mirroring Nginx's
-      // /cite/api/ -> backend mapping (prefix is stripped before it arrives).
+      // Local API requests go to the Express backend. The backend routers live
+      // at the root (/finance, /supabase, ...), so the /api prefix is stripped
+      // before proxying — same as the Vercel rewrite.
       proxy: {
-        '/cite/api': {
+        '/api': {
           target: `http://localhost:${env.PORT || 3001}`,
           changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/cite\/api/, ''),
+          rewrite: (path) => path.replace(/^\/api/, ''),
         },
       },
     },
