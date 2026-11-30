@@ -34,6 +34,21 @@ function slideshowImagesPlugin() {
         return `export default ${JSON.stringify(getImages())};`;
       }
     },
+    // Preload whichever image the plugin actually puts first, so the LCP hint
+    // always matches the rendered hero slide (the folder order can change).
+    transformIndexHtml() {
+      const [first] = getImages();
+      if (!first) return [];
+      const ext = first.split('.').pop().toLowerCase();
+      const type = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : `image/${ext}`;
+      return [
+        {
+          tag: 'link',
+          attrs: { rel: 'preload', as: 'image', href: first, type, fetchpriority: 'high' },
+          injectTo: 'head',
+        },
+      ];
+    },
     configureServer(server) {
       server.watcher.add(dir);
       const reload = (filePath) => {
