@@ -60,6 +60,8 @@ export async function supabaseProxy(req, res) {
   }
 
   const path = stripProxyParams(req.url || '/');
+  res.setHeader('x-debug-req-url', String(req.url || ''));
+  res.setHeader('x-debug-path', path);
   if (!ALLOWED_PREFIXES.some((prefix) => path.startsWith(prefix))) {
     return res.status(404).json({ error: 'Not found.' });
   }
