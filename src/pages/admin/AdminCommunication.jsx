@@ -370,25 +370,34 @@ export default function AdminCommunication() {
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Dispatched automatically whenever an admin approves a participant registration.
+              Dispatched automatically when an admin approves a registration (after the
+              ambassador endorsement). Team approvals go to the team lead only.
             </p>
 
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 font-mono text-xs text-slate-800 space-y-2">
               <div className="text-slate-900 font-bold border-b border-slate-200 pb-2">
-                Subject: Congratulations! Your CITE 2026 Registration is Approved
+                Subject: You're confirmed for {'{{track}}'} — CITE 2026 ({'{{reference}}'})
               </div>
               <div className="text-slate-600 whitespace-pre-line leading-relaxed text-[11px]">
                 Dear {'{{full_name}}'},
 
-                Congratulations! Your registration for {'{{event_title}}'} has been verified and confirmed.
+                Your registration for {'{{track}}'} at CITE 2026 has been approved by the
+                organizing committee.
 
+                Participant: {'{{full_name}}'}
+                Reference: {'{{reference}}'}          (P-###)
+                Team: {'{{team_reference}}'} · {'{{member_count}}'} members   (team entries)
+                Track: {'{{track}}'}
                 Venue: {'{{venue}}'}
-                Event Dates: {'{{start_date}}'} - {'{{end_date}}'}
+                Date: {'{{date}}'}
+                Schedule: {'{{time}}'}
 
-                Please bring your institutional student card for on-desk verification.
+                What to bring: original student ID, this email, arrive 30 minutes early.
 
-                Warm regards,
-                CITE 2026 Organizing Committee
+                View event details: {'{{event_url}}'}
+
+                COMSATS University Islamabad, Abbottabad Campus
+                Department of Computer Science · CITE 2026 Organizing Committee
               </div>
             </div>
           </div>
@@ -399,12 +408,13 @@ export default function AdminCommunication() {
                 <AlertTriangle className="w-4 h-4" />
                 <span>Rejection / Ineligibility Notice</span>
               </h3>
-              <span className="text-[10px] font-mono font-bold uppercase bg-rose-50 text-rose-700 px-2.5 py-0.5 rounded-full border border-rose-200">
-                Active Trigger
+              <span className="text-[10px] font-mono font-bold uppercase bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full border border-slate-200">
+                Manual Send
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Dispatched when a registration is marked as rejected.
+              No automatic rejection email is sent. Use the announcement composer above to
+              notify rejected applicants individually.
             </p>
 
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 font-mono text-xs text-slate-800 space-y-2">

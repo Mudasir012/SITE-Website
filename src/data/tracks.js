@@ -11,7 +11,7 @@ const sharedInfo = {
   winnerPrize: 'To be announced',
   runnerUpPrize: 'To be announced',
   venue: 'CUI Abbottabad (Room TBA)',
-  timings: 'December 12, 2026 · 9:00 AM — 6:00 PM',
+  timings: 'December 12, 2026 · 9:00 AM — 5:00 PM',
   duration: '1 Day',
   format: 'On-site judging',
   eligibility: 'Degree students',

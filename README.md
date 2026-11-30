@@ -13,6 +13,16 @@ npm run preview
 
 Requires Node.js 18+.
 
+### Build paths
+
+The official site is served from `https://dcs.cuiatd.edu.pk/cite/`, so the
+default build uses `/cite/` as its base. Vercel serves the same app from the
+domain root, so builds running on Vercel (detected via `VERCEL`) use `/`.
+Override either with `VITE_BASE_PATH` when deploying elsewhere.
+
+Email links always use `PUBLIC_SITE_URL` (defaults to the official URL above),
+so preview builds never send participants to a staging host.
+
 ## Registration database setup
 
 The event detail page opens an on-site registration form (name, email, CNIC,
@@ -59,9 +69,20 @@ Run these files once in the Supabase SQL Editor, in this order:
    whole team, and extends `get_ambassador_referrals()` with team context.
 10. `supabase/microsoft-graph-token-store.sql` — adds the backend-only encrypted
     refresh-token row used by the delegated Microsoft Graph mail provider.
+11. `supabase/track-schedule.sql` — fills `start_date`, `end_date`, and `venue`
+    for every track so confirmation emails quote real details instead of
+    placeholder text. Safe to re-run; admin edits are never overwritten.
 
 The anon key still cannot read or write the registration tables directly. Fresh
 projects can run `supabase/schema.sql` instead, which includes all of the above.
+
+Confirmation emails are rendered by `server/templates/participantApprovalEmail.js`
+from the registration, team, and track rows. Preview them without sending:
+
+```bash
+npm run email:preview   # writes server/.mail-outbox/preview-approval-*.html
+```
+
 
 ## Ambassador portal and email backend
 

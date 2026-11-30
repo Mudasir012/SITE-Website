@@ -248,7 +248,7 @@ export default function SchedulePage() {
             {[
               { label: 'Doors open', value: '9:00 AM', note: 'Check-in begins' },
               { label: 'Sessions', value: String(eventSchedule.sessions.length).padStart(2, '0'), note: 'One campus day' },
-              { label: 'Last call', value: '6:00 PM', note: 'Program concludes' },
+              { label: 'Last call', value: '5:00 PM', note: 'Program concludes' },
             ].map((stat) => (
               <div key={stat.label} className="bg-arcade-ink p-5">
                 <p className="font-display text-[9px] font-bold uppercase tracking-[0.18em] text-arcade-mute">
@@ -341,7 +341,7 @@ export default function SchedulePage() {
               </div>
               <div className="mt-3 flex justify-between font-display text-[9px] font-bold uppercase tracking-[0.16em] text-arcade-mute">
                 <span>9:00 AM</span>
-                <span>6:00 PM</span>
+                <span>5:00 PM</span>
               </div>
               <p className="mt-10 font-display text-[10px] uppercase tracking-[0.2em] text-white/35">
                 Scroll to move through the day

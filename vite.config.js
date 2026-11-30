@@ -3,10 +3,11 @@ import path from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// The site is served from the domain root (Vercel). A sub-path base such as
-// '/cite/' would point every asset at /cite/assets/*, which does not exist in
-// the deployment and falls through to the SPA rewrite (served as text/html).
-const BASE_PATH = '/';
+// The official deployment lives at https://dcs.cuiatd.edu.pk/cite/, so assets
+// must be prefixed with /cite/. Vercel serves the same build from the domain
+// root, so it builds with '/'. Override with VITE_BASE_PATH if either moves.
+const BASE_PATH =
+  process.env.VITE_BASE_PATH || (process.env.VERCEL ? '/' : '/cite/');
 
 // Automatically exposes every image inside public/Slideshow Images as virtual:slideshow-images.
 function slideshowImagesPlugin() {
@@ -54,14 +55,14 @@ export default defineConfig(({ mode }) => {
     base: BASE_PATH,
     plugins: [react(), slideshowImagesPlugin()],
     server: {
-      // Local API requests go to the Express backend. The backend routers live
-      // at the root (/finance, /supabase, ...), so the /api prefix is stripped
-      // before proxying — same as the Vercel rewrite.
+      // Local API requests go to the Express backend. The dev server runs under
+      // the same /cite/ base as the official host, so /cite/api is stripped
+      // before proxying (the routers live at the root).
       proxy: {
-        '/api': {
+        '/cite/api': {
           target: `http://localhost:${env.PORT || 3001}`,
           changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api/, ''),
+          rewrite: (path) => path.replace(/^\/cite\/api/, ''),
         },
       },
     },

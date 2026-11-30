@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import path from 'node:path';
 import { logger } from './logger.js';
+import { citeEvent } from '../shared/citeEvent.js';
 
 const asBool = (value, fallback = false) => {
   if (value === undefined || value === null || value === '') return fallback;
@@ -29,6 +30,16 @@ function resolveAppUrl() {
 }
 
 const appUrl = resolveAppUrl();
+
+// Public address used in outbound email. Deliberately separate from APP_URL:
+// preview/staging deployments must still link participants to the official
+// site, not to their own host.
+function resolvePublicSiteUrl() {
+  const explicit = String(process.env.PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+  return explicit || citeEvent.officialUrl.replace(/\/+$/, '');
+}
+
+const publicSiteUrl = resolvePublicSiteUrl();
 const emailProvider = (process.env.EMAIL_PROVIDER || 'mock').toLowerCase();
 
 /**
@@ -56,6 +67,7 @@ export const config = {
   port: Number(process.env.PORT || 3001),
   host: (process.env.HOST || '127.0.0.1').trim(),
   appUrl,
+  publicSiteUrl,
 
   supabaseUrl: process.env.SUPABASE_URL || '',
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',

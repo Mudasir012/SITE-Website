@@ -4,7 +4,7 @@
 export const eventSchedule = {
   day: 'Saturday',
   date: 'December 12, 2026',
-  timeWindow: '9:00 AM — 6:00 PM PKT',
+  timeWindow: '9:00 AM — 5:00 PM PKT',
   venue: 'Main Auditorium · CS Block Labs',
   sessions: [
     { time: '9:00 AM', title: 'Registration & Delegate Check-in', location: 'Main Auditorium Lobby', type: 'Ceremony' },
@@ -17,10 +17,9 @@ export const eventSchedule = {
     { time: '2:00 PM', title: 'Progress Checkpoint', location: 'CS Block Labs', type: 'Competition' },
     { time: '3:00 PM', title: 'Workshop: Pitch & Demo Storytelling', location: 'Lab 4', type: 'Workshop' },
     { time: '3:45 PM', title: 'Code Freeze & Project Submission', location: 'Online Portal', type: 'Competition' },
-    { time: '4:15 PM', title: 'Preliminary Category Judging & Demo Expo', location: 'CS Block Labs', type: 'Judging' },
-    { time: '5:00 PM', title: 'Grand Finale: Project Showcase', location: 'Main Auditorium', type: 'Judging' },
-    { time: '5:30 PM', title: 'Closing Ceremony & Group Photography', location: 'Main Auditorium', type: 'Ceremony' },
-    { time: '6:00 PM', title: 'Program Concludes', location: 'Main Auditorium', type: 'Ceremony' },
+    { time: '4:00 PM', title: 'Preliminary Category Judging & Demo Expo', location: 'CS Block Labs', type: 'Judging' },
+    { time: '4:30 PM', title: 'Grand Finale: Project Showcase', location: 'Main Auditorium', type: 'Judging' },
+    { time: '5:00 PM', title: 'Closing Ceremony, Awards & Group Photography', location: 'Main Auditorium', type: 'Ceremony' },
   ],
 };
 
