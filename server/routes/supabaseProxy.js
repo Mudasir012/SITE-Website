@@ -22,13 +22,12 @@ const RESPONSE_HEADERS_TO_DROP = new Set([
 
 const MAX_BODY_BYTES = 1_000_000;
 
-/**
- * Vercel's rewrite forwards `/api/:path*` as `?route=:path*`. That parameter is
- * transport metadata for our serverless entry point, never something Supabase
- * should see: PostgREST treats unknown query keys as column filters and rejects
- * the request with PGRST100 ("failed to parse filter (route)"). Remove it here,
- * at the last hop, so it cannot leak regardless of how the request arrived.
- */
+// Vercel's `/api/:path*` rewrite adds transport metadata to the function query:
+// `route` (from our destination) and `path` (from the `:path*` capture). Neither
+// may reach Supabase — PostgREST treats unknown keys as column filters and fails
+// with PGRST100. Remove them at the last hop so they cannot leak.
+const PROXY_TRANSPORT_PARAMS = new Set(['route', 'route[]', 'path', 'path[]']);
+
 export function stripProxyParams(rawUrl) {
   const [pathname, query = ''] = String(rawUrl || '/').split('?');
   if (!query) return pathname;
@@ -36,10 +35,7 @@ export function stripProxyParams(rawUrl) {
   const kept = query
     .split('&')
     .filter(Boolean)
-    .filter((pair) => {
-      const key = pair.split('=')[0];
-      return key !== 'route' && key !== 'route[]';
-    });
+    .filter((pair) => !PROXY_TRANSPORT_PARAMS.has(pair.split('=')[0]));
 
   return kept.length ? `${pathname}?${kept.join('&')}` : pathname;
 }
@@ -60,8 +56,6 @@ export async function supabaseProxy(req, res) {
   }
 
   const path = stripProxyParams(req.url || '/');
-  res.setHeader('x-debug-req-url', String(req.url || ''));
-  res.setHeader('x-debug-path', path);
   if (!ALLOWED_PREFIXES.some((prefix) => path.startsWith(prefix))) {
     return res.status(404).json({ error: 'Not found.' });
   }

@@ -17,21 +17,28 @@ export const config = {
 export function resolveRequestUrl(req) {
   const url = new URL(req.url || '/', 'http://localhost');
 
-  let route = url.searchParams.get('route') || '';
-  const fromQuery = req.query?.route;
+  // Vercel may expose the captured path as `route` (our destination query) or
+  // `path` (the `:path*` capture), depending on the deployment. Accept either,
+  // then remove both so they never reach the Express routers.
+  let route =
+    url.searchParams.get('route') ||
+    url.searchParams.get('path') ||
+    '';
+  const fromQuery = req.query?.route || req.query?.path;
   if (!route && Array.isArray(fromQuery)) route = fromQuery.join('/');
   else if (!route && typeof fromQuery === 'string') route = fromQuery;
 
   // Some runtimes expose the original query only on req.query, not req.url.
   if (req.query && typeof req.query === 'object') {
     for (const [key, value] of Object.entries(req.query)) {
-      if (key === 'route' || url.searchParams.has(key)) continue;
+      if (key === 'route' || key === 'path' || url.searchParams.has(key)) continue;
       if (Array.isArray(value)) value.forEach((item) => url.searchParams.append(key, String(item)));
       else if (value !== undefined && value !== null) url.searchParams.append(key, String(value));
     }
   }
 
   url.searchParams.delete('route');
+  url.searchParams.delete('path');
 
   const originalPath = url.pathname;
   let targetPath = route ? `/${route.replace(/^\/+/, '')}` : originalPath;

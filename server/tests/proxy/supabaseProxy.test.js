@@ -23,6 +23,12 @@ test('stripProxyParams removes the Vercel route parameter', () => {
   );
 
   assert.equal(stripProxyParams('/rest/v1/event_tracks'), '/rest/v1/event_tracks');
+
+  // Vercel also exposes the capture as `path`, URL-encoded.
+  assert.equal(
+    stripProxyParams('/rest/v1/event_tracks?select=slug&path=supabase%2Frest%2Fv1%2Fevent_tracks'),
+    '/rest/v1/event_tracks?select=slug'
+  );
 });
 
 test('resolveRequestUrl restores the stripped path and drops route', () => {
@@ -48,6 +54,15 @@ test('resolveRequestUrl restores the stripped path and drops route', () => {
       query: { route: 'supabase/rest/v1/rpc/get_ambassador_account' },
     }),
     '/supabase/rest/v1/rpc/get_ambassador_account'
+  );
+
+  // Vercel can pass the capture as `path` instead of `route`.
+  assert.equal(
+    resolveRequestUrl({
+      url: '/api/index.js?path=supabase%2Frest%2Fv1%2Fadmin_profiles&select=id&limit=1',
+      query: { path: 'supabase/rest/v1/admin_profiles', select: 'id', limit: '1' },
+    }),
+    '/supabase/rest/v1/admin_profiles?select=id&limit=1'
   );
 });
 
@@ -90,7 +105,7 @@ test('the gateway never forwards the Vercel route parameter to Supabase', async 
         .get(
           {
             port,
-            path: '/supabase/rest/v1/event_tracks?select=slug&limit=1&route=supabase/rest/v1/event_tracks',
+            path: '/supabase/rest/v1/event_tracks?select=slug&limit=1&route=supabase/rest/v1/event_tracks&path=supabase%2Frest%2Fv1%2Fevent_tracks',
             headers: { apikey: 'test', authorization: 'Bearer test' },
           },
           (res) => {
@@ -102,7 +117,7 @@ test('the gateway never forwards the Vercel route parameter to Supabase', async 
     });
 
     assert.equal(captured.length, 1);
-    assert.doesNotMatch(captured[0], /[?&]route=/);
+    assert.doesNotMatch(captured[0], /[?&](route|path)=/);
     assert.match(captured[0], /\/rest\/v1\/event_tracks\?select=slug&limit=1$/);
   } finally {
     server.close();
