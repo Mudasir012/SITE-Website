@@ -23,6 +23,28 @@ const RESPONSE_HEADERS_TO_DROP = new Set([
 const MAX_BODY_BYTES = 1_000_000;
 
 /**
+ * Vercel's rewrite forwards `/api/:path*` as `?route=:path*`. That parameter is
+ * transport metadata for our serverless entry point, never something Supabase
+ * should see: PostgREST treats unknown query keys as column filters and rejects
+ * the request with PGRST100 ("failed to parse filter (route)"). Remove it here,
+ * at the last hop, so it cannot leak regardless of how the request arrived.
+ */
+export function stripProxyParams(rawUrl) {
+  const [pathname, query = ''] = String(rawUrl || '/').split('?');
+  if (!query) return pathname;
+
+  const kept = query
+    .split('&')
+    .filter(Boolean)
+    .filter((pair) => {
+      const key = pair.split('=')[0];
+      return key !== 'route' && key !== 'route[]';
+    });
+
+  return kept.length ? `${pathname}?${kept.join('&')}` : pathname;
+}
+
+/**
  * Same-origin Supabase gateway.
  *
  * The deployment's Content-Security-Policy restricts `connect-src` to 'self', so
@@ -37,7 +59,7 @@ export async function supabaseProxy(req, res) {
     return res.status(503).json({ error: 'Supabase is not configured.' });
   }
 
-  const path = req.url || '/';
+  const path = stripProxyParams(req.url || '/');
   if (!ALLOWED_PREFIXES.some((prefix) => path.startsWith(prefix))) {
     return res.status(404).json({ error: 'Not found.' });
   }

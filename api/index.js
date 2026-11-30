@@ -6,27 +6,46 @@ export const config = {
 };
 
 /**
- * Vercel rewrites /api/:path* to this single function and passes the original
- * API path as `route`. The Express routers are mounted at the root (Nginx strips
- * /cite/api/ before proxying), so restore that stripped path here.
+ * Vercel rewrites `/api/:path*` to this single function and passes the matched
+ * path as `route`. The Express routers are mounted at the root (Nginx strips
+ * `/cite/api/` before proxying), so restore that stripped path here.
+ *
+ * `route` is transport metadata for this entry point only. It is always removed
+ * from the outgoing URL — if it reaches the Supabase gateway, PostgREST parses
+ * it as a column filter and fails with PGRST100.
  */
-function getRewrittenRoute(req) {
-  const fromQuery = req.query?.route;
-  if (Array.isArray(fromQuery)) return fromQuery.join('/');
-  if (typeof fromQuery === 'string' && fromQuery) return fromQuery;
-
+export function resolveRequestUrl(req) {
   const url = new URL(req.url || '/', 'http://localhost');
-  return url.searchParams.get('route') || '';
+
+  let route = url.searchParams.get('route') || '';
+  const fromQuery = req.query?.route;
+  if (!route && Array.isArray(fromQuery)) route = fromQuery.join('/');
+  else if (!route && typeof fromQuery === 'string') route = fromQuery;
+
+  // Some runtimes expose the original query only on req.query, not req.url.
+  if (req.query && typeof req.query === 'object') {
+    for (const [key, value] of Object.entries(req.query)) {
+      if (key === 'route' || url.searchParams.has(key)) continue;
+      if (Array.isArray(value)) value.forEach((item) => url.searchParams.append(key, String(item)));
+      else if (value !== undefined && value !== null) url.searchParams.append(key, String(value));
+    }
+  }
+
+  url.searchParams.delete('route');
+
+  const originalPath = url.pathname;
+  let targetPath = route ? `/${route.replace(/^\/+/, '')}` : originalPath;
+
+  // Defensive: a request that reaches the function without the rewrite should
+  // still resolve, since the routers live below the /api prefix.
+  if (!route && targetPath.startsWith('/api/')) {
+    targetPath = targetPath.slice('/api'.length);
+  }
+
+  return `${targetPath}${url.search}`;
 }
 
 export default function handler(req, res) {
-  const route = getRewrittenRoute(req);
-
-  if (route) {
-    const url = new URL(req.url || '/', 'http://localhost');
-    url.searchParams.delete('route');
-    req.url = `/${route}${url.search}`;
-  }
-
+  req.url = resolveRequestUrl(req);
   return app(req, res);
 }
