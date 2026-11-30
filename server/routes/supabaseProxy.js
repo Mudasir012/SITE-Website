@@ -104,7 +104,13 @@ export async function supabaseProxy(req, res) {
     }
   }
 
-  const cookies = upstream.headers.getSetCookie?.() || [];
+  // Cloudflare (in front of Supabase) sets __cf_bm scoped to *.supabase.co.
+  // Forwarding it to our own domain makes the browser reject the cookie and log
+  // a console warning, so drop those bot-management cookies. Supabase Auth in
+  // this app stores its session in localStorage, not cookies.
+  const cookies = (upstream.headers.getSetCookie?.() || []).filter(
+    (cookie) => !/^(__cf_bm|_cfuvid|cf_clearance)=/i.test(String(cookie).trim())
+  );
   if (cookies.length) res.setHeader('Set-Cookie', cookies);
 
   res.send(Buffer.from(await upstream.arrayBuffer()));

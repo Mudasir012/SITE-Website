@@ -67,6 +67,8 @@ app.get('/health', (req, res) => {
     service: 'cite-email-backend',
     provider: emailService.provider,
     configured: emailService.configured,
+    // Vercel injects the deployed commit; lets us confirm which build is live.
+    commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || null,
     time: new Date().toISOString(),
   });
 });
