@@ -21,7 +21,7 @@ export const event = {
 
   university: {
     name: 'COMSATS University Islamabad',
-    campus: 'Abbottabad Campus',
+    campus: 'Abbottabad Dhamtour Campus',
     shortName: 'CUI Abbottabad',
     established: '2001',
     department: 'Department of Computer Science',

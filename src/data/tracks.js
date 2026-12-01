@@ -59,13 +59,13 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'On-Spot Programming',
         image: photo(34803985),
-        teamSize: '1 – 2 members',
+        teamSize: '1 – 3 members',
         roles: ['Algorithmist', 'Coder', 'Debugger'],
         description:
           'A high-pressure competitive programming showdown testing algorithmic thinking, data structures, and speed. Solve a curated set of multi-difficulty problems before the clock runs out.',
         breakdown: csBreakdown,
         rules: [
-          'Team Composition: Participants may register individually or in teams of up to two members.',
+          'Team Composition: Participants may register individually or in teams of up to three members.',
           'Hardware & Environment: Each team will be assigned one lab computer. Personal laptops are strictly not allowed.',
           'Supported Languages: C, C++, Java, and Python.',
           'Prohibited Items: Mobile phones, USB drives, AI tools, and external internet access are strictly prohibited.',
