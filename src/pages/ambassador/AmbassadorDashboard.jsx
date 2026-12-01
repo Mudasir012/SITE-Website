@@ -461,7 +461,7 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto bg-slate-50">
+      <main className="flex-1 min-w-0 overflow-y-auto bg-slate-50">
         <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -517,7 +517,7 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
           ) : (
             <>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 sm:gap-4">
             {statCards.map(({ label, value, note, icon: Icon, accent }) => (
               <div
                 key={label}
@@ -608,7 +608,7 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden p-6">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden p-4 sm:p-6">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -636,7 +636,7 @@ export default function AmbassadorDashboard({ profile, onLogout, onBackToSite })
                 </div>
 
                 {/* Solo / Team toggle — the main way to triage the queue */}
-                <div className="flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                <div className="flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs sm:flex-nowrap">
                   {[
                     { value: 'all', label: 'All' },
                     { value: 'solo', label: `Solo (${soloCount})` },

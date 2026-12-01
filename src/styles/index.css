@@ -24,6 +24,7 @@
   html {
     scroll-behavior: smooth;
     color-scheme: dark;
+    overflow-x: clip;
   }
 
   /* The admin portal is a light interface. Without this, native form
@@ -40,12 +41,13 @@
   }
 
   body {
-    background-color: var(--color-canvas);
+    background-color: #050505;
     color: var(--color-text-primary);
     font-family: 'Space Grotesk', ui-sans-serif, system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     caret-color: #fcbf04;
+    overflow-x: clip;
   }
 
   ::selection {

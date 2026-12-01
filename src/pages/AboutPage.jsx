@@ -18,7 +18,7 @@ const checklistItems = [
 ];
 
 const ticketBase =
-  'group inline-flex items-center justify-center gap-3 bg-arcade-lime px-6 py-4 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink';
+  'group inline-flex max-w-full items-center justify-center gap-2.5 bg-arcade-lime px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.14em] text-arcade-ink transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink sm:gap-3 sm:px-6 sm:py-4 sm:text-[11px] sm:tracking-[0.18em]';
 
 export default function AboutPage({ onNavigate }) {
   const [checkedItems, setCheckedItems] = useState([0, 1]);
@@ -34,7 +34,7 @@ export default function AboutPage({ onNavigate }) {
   return (
     <div className="bg-arcade-ink font-display text-arcade-bone">
       {/* Editorial dossier hero — no hero media, distinct from Home */}
-      <section className="relative overflow-hidden bg-arcade-ink py-24 sm:py-32">
+      <section className="relative overflow-hidden bg-arcade-ink py-16 sm:py-24 lg:py-32">
         <div
           aria-hidden="true"
           className="absolute inset-y-0 right-0 hidden w-[34%] border-l border-white/10 bg-arcade-coal lg:block"
@@ -73,7 +73,7 @@ export default function AboutPage({ onNavigate }) {
               as="h1"
               lines={[{ text: 'About' }, { text: "CITE'26", tone: 'violet' }]}
               className="mt-6 font-display font-bold uppercase leading-[0.84] tracking-[-0.055em] text-arcade-bone"
-              style={{ fontSize: 'clamp(4rem, 11vw, 8.5rem)' }}
+              style={{ fontSize: 'clamp(2.75rem, 11vw, 8.5rem)' }}
             />
 
             <Reveal className="mt-9 max-w-2xl" delay={0.14}>
@@ -105,9 +105,9 @@ export default function AboutPage({ onNavigate }) {
       </section>
 
       {/* Narrative + readiness */}
-      <section className="border-y border-white/10 bg-arcade-coal py-24 sm:py-32">
-        <div className="wrap grid gap-14 lg:grid-cols-12 lg:gap-16">
-          <div className="lg:col-span-7">
+      <section className="overflow-x-clip border-y border-white/10 bg-arcade-coal py-16 sm:py-24 lg:py-32">
+        <div className="wrap grid gap-12 lg:grid-cols-12 lg:gap-16">
+          <div className="min-w-0 lg:col-span-7">
             <Reveal>
               <p className="font-display text-[11px] font-bold uppercase tracking-[0.22em] text-arcade-violet">
                 About file / Official campus file
@@ -119,7 +119,7 @@ export default function AboutPage({ onNavigate }) {
                 { text: 'Campus Spirit', tone: 'violet' },
               ]}
               className="mt-6 font-display font-bold uppercase leading-[0.9] tracking-[-0.05em] text-arcade-bone"
-              style={{ fontSize: 'clamp(2.8rem, 5.5vw, 4.8rem)' }}
+              style={{ fontSize: 'clamp(2.15rem, 5.5vw, 4.8rem)' }}
             />
 
             <Reveal className="mt-8 space-y-5 text-sm leading-relaxed text-arcade-mute sm:text-base" delay={0.12}>
@@ -246,12 +246,12 @@ export default function AboutPage({ onNavigate }) {
       </section>
 
       {/* Stats */}
-      <section className="bg-arcade-coal py-20 sm:py-24">
+      <section className="bg-arcade-coal py-16 sm:py-24">
         <div className="wrap">
-          <div className="grid grid-cols-2 gap-px border border-white/10 bg-white/10 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-px border border-white/10 bg-white/10 sm:grid-cols-2 lg:grid-cols-4">
             {event.stats.map(({ value, prefix = '', suffix = '', label }, index) => (
-              <Reveal key={label} className="bg-arcade-ink p-7 text-center sm:p-9" delay={index * 0.08}>
-                <p className="font-display text-4xl font-bold tracking-[-0.05em] text-arcade-violet sm:text-5xl">
+              <Reveal key={label} className="bg-arcade-ink p-6 text-center sm:p-8" delay={index * 0.08}>
+                <p className="font-display text-3xl font-bold tracking-[-0.05em] text-arcade-violet sm:text-4xl xl:text-5xl">
                   {prefix}{value}{suffix}
                 </p>
                 <p className="mt-3 font-display text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-mute">
@@ -264,20 +264,20 @@ export default function AboutPage({ onNavigate }) {
       </section>
 
       {/* Closing CTA */}
-      <section className="bg-arcade-ink py-24 sm:py-32">
+      <section className="bg-arcade-ink py-16 sm:py-24 lg:py-32">
         <div className="wrap">
-          <div className="border-l-4 border-arcade-violet bg-arcade-coal p-8 sm:p-14">
+          <div className="border-l-4 border-arcade-violet bg-arcade-coal p-5 sm:p-10 lg:p-14">
             <RevealHeading
               lines={[
                 { text: 'Take your' },
                 { text: 'place.', tone: 'violet' },
               ]}
               className="font-display font-bold uppercase leading-[0.86] tracking-[-0.05em] text-arcade-bone"
-              style={{ fontSize: 'clamp(3rem, 8vw, 6rem)' }}
+              style={{ fontSize: 'clamp(2.4rem, 8vw, 6rem)' }}
             />
-            <Reveal className="mt-10 flex flex-col gap-7 sm:flex-row sm:items-end sm:justify-between" delay={0.12}>
+            <Reveal className="mt-8 flex flex-col gap-6 sm:mt-10 sm:flex-row sm:items-end sm:justify-between" delay={0.12}>
               <div>
-                <p className="font-display text-sm font-bold uppercase tracking-[0.16em] text-arcade-violet">
+                <p className="font-display text-xs font-bold uppercase tracking-[0.14em] text-arcade-violet sm:text-sm sm:tracking-[0.16em]">
                   {event.dateLabel} · {event.venueShort}
                 </p>
                 <p className="mt-2 max-w-md font-display text-sm leading-relaxed text-arcade-mute">
@@ -285,7 +285,7 @@ export default function AboutPage({ onNavigate }) {
                 </p>
               </div>
               <div className="flex flex-col items-start gap-4 sm:items-end">
-                <a href={event.registrationUrl} target="_blank" rel="noopener noreferrer" className={ticketBase}>
+                <a href={event.registrationUrl} target="_blank" rel="noopener noreferrer" className={`${ticketBase} w-full sm:w-auto`}>
                   <span>Register as an Ambassador</span>
                   <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                 </a>

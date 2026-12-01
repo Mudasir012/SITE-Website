@@ -162,9 +162,9 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-arcade-ink text-arcade-bone flex flex-col justify-between selection:bg-arcade-lime selection:text-arcade-ink">
+      <div className="min-h-screen overflow-x-clip bg-arcade-ink text-arcade-bone flex flex-col justify-between selection:bg-arcade-lime selection:text-arcade-ink">
         {!isBareShell && <Navbar activePage={activePage === 'event' ? 'tracks' : activePage} onNavigate={handleNavigate} />}
-        <main className="flex-1">
+        <main className="flex-1 min-w-0">
           <AnimatePresence mode="wait" initial={false}>
             <PageTransition key={activePage === 'event' ? `event-${route.eventSlug}-${route.eventMode || 'overview'}` : activePage}>
               <Suspense fallback={<div className="min-h-[100vh] flex items-center justify-center font-mono text-xs text-ivory/50" aria-busy="true">Loading CITE...</div>}>

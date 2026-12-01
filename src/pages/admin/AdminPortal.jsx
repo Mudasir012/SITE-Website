@@ -193,11 +193,19 @@ export default function AdminPortal({ onBackToSite }) {
       </header>
 
       {/* Main Body */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="relative flex-1 flex min-w-0 overflow-x-clip">
+        {mobileMenuOpen && (
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+            className="fixed inset-0 top-[57px] z-20 bg-slate-900/40 backdrop-blur-[1px] lg:hidden"
+          />
+        )}
+
         {/* Sidebar */}
         <aside
-          className={`fixed lg:static inset-y-0 left-0 z-30 w-64 bg-white border-r border-slate-200 p-4 flex flex-col justify-between transform transition-transform duration-200 ease-in-out ${
-            mobileMenuOpen ? 'translate-x-0 top-[53px]' : '-translate-x-full lg:translate-x-0'
+          className={`fixed lg:static inset-y-0 left-0 z-30 w-64 shrink-0 overflow-y-auto bg-white border-r border-slate-200 p-4 flex flex-col justify-between transform transition-transform duration-200 ease-in-out ${
+            mobileMenuOpen ? 'translate-x-0 top-[57px]' : '-translate-x-full lg:translate-x-0'
           }`}
         >
           <div className="space-y-1">
@@ -237,7 +245,7 @@ export default function AdminPortal({ onBackToSite }) {
         </aside>
 
         {/* Content Viewport */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50">
+        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50">
           <div className="max-w-7xl mx-auto">
             {currentTab === 'dashboard' && (
               <AdminDashboard onNavigateTab={handleNavigateTab} />
