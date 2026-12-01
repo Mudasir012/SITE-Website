@@ -19,8 +19,8 @@ export const citeEvent = {
   registrationDeadlineLabel: 'December 6, 2026',
   prizePool: 'PKR 200,000',
 
-  venue: 'COMSATS University Islamabad, Abbottabad Campus',
-  venueShort: 'CUI Abbottabad Campus',
+  venue: 'COMSATS University Islamabad, Abbottabad, Dhamtour Campus',
+  venueShort: 'CUI Abbottabad Dhamtour Campus',
   city: 'Abbottabad, Pakistan',
 
   // Canonical public address. Used for links inside emails so they always point

@@ -154,7 +154,7 @@ function HeroPass() {
             </div>
             <div className="text-right">
               <p className="font-display text-[10px] font-bold uppercase tracking-[0.22em] text-arcade-mute">Venue</p>
-              <p className="mt-1 font-display text-sm font-bold uppercase text-arcade-bone">CUI Abbottabad</p>
+              <p className="mt-1 font-display text-sm font-bold uppercase text-arcade-bone">CUI Abbottabad Dhamtour</p>
             </div>
           </div>
           <div className="absolute inset-x-6 bottom-6 flex h-9 items-end gap-[3px]" style={{ transform: 'translateZ(42px)' }} aria-hidden="true">
@@ -537,7 +537,7 @@ export default function HomePage({ onNavigate }) {
               </p>
             </div>
             <p className="font-display text-[10px] font-bold uppercase tracking-[0.24em] text-arcade-mute">
-              COMSATS · Abbottabad · 2026
+              COMSATS · Abbottabad Dhamtour · 2026
             </p>
           </motion.div>
 
@@ -585,7 +585,7 @@ export default function HomePage({ onNavigate }) {
           >
             {[
               { label: 'Date', value: '12 Dec 2026' },
-              { label: 'Campus', value: 'CUI Abbottabad' },
+              { label: 'Campus', value: 'CUI Abbottabad Dhamtour' },
               { label: 'Events', value: '18 competitions' },
             ].map((fact) => (
               <div key={fact.label} className="border-b border-white/20 px-1 py-3.5 sm:px-4 sm:py-4 lg:border-b-0 lg:border-r">
