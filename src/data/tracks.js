@@ -114,14 +114,14 @@ export const competitionCategories = [
         fee: 'PKR 1,500 / team',
         name: 'UI/UX Design',
         image: photo(196646),
-        teamSize: '2 – 2 members',
+        teamSize: '1 – 2 members',
         roles: ['UX Researcher', 'UI Designer'],
         description:
           'Craft intuitive user flows, wireframes, and high-fidelity interactive prototypes for a real product brief revealed on event day. Clarity, usability, and visual polish take center stage.',
         breakdown: csBreakdown,
         rules: [
           'Follow Instructions: Listen to and follow all instructions from event leads, hosts, volunteers, and judges.',
-          'Team Participation: Team competition of exactly 2 members. Solo entries are not allowed, and team members cannot be changed on the day.',
+          'Team Participation: Team competition of 1 to 2 members. Team members cannot be changed on the day.',
           'Original Work: All work must be created by your own team. Copying, sharing work, or disturbing other teams is prohibited.',
           'Laptop Use: Bring at least one laptop and charger per team (for Figma work only). Both members may collaborate in one shared Figma file.',
           'Figma Only: Create the final design in Figma within one shared team file. Starter frames, free icons, and free images are permitted.',
