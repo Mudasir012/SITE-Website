@@ -305,7 +305,7 @@ export const competitionCategories = [
         slug: 'english-debate',
         fee: 'PKR 1,000 / team',
         name: 'Parliamentary Debates',
-        image: '/debate.jpg',
+        image: `${import.meta.env.BASE_URL}debate.jpg`,
         teamSize: '1 – 4 members',
         language: 'English & Urdu',
         roles: ['Speaker', 'Rebuttalist', 'Points of Information (POI) Participation'],
