@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS public.team_revisions (
   CONSTRAINT team_revisions_liability_math CHECK (
     unit_fee_pkr IS NULL
     OR computed_liability_pkr IS NULL
-    OR computed_liability_pkr = eligible_member_count * unit_fee_pkr
+    OR computed_liability_pkr = unit_fee_pkr
   )
 );
 
@@ -174,7 +174,7 @@ CREATE TABLE IF NOT EXISTS public.finance_invoices (
   voided_at TIMESTAMPTZ,
   void_reason TEXT,
   CONSTRAINT finance_invoices_liability_math CHECK (
-    total_liability_snapshot_pkr = member_count_snapshot * unit_fee_pkr_snapshot
+    total_liability_snapshot_pkr = unit_fee_pkr_snapshot
   ),
   CONSTRAINT finance_invoices_net_due_math CHECK (
     total_liability_snapshot_pkr > prior_approved_paid_pkr

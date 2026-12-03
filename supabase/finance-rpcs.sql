@@ -1134,7 +1134,8 @@ BEGIN
   END IF;
 
   v_unit_fee := v_track.fee_amount_pkr;
-  v_total_liability := v_live_eligible * v_unit_fee;
+  -- Fee is a flat per-team charge, not per member. One team pays once.
+  v_total_liability := v_unit_fee;
 
   SELECT coalesce(sum(fp.amount_pkr), 0)::INTEGER INTO v_approved_paid
   FROM public.finance_payments fp
@@ -2031,8 +2032,8 @@ BEGIN
     ), '[]'::jsonb),
     'finance_account', row_to_json(v_account)::jsonb,
     'approved_paid_pkr', v_approved_paid,
-    'projected_liability_pkr', CASE WHEN v_track.fee_amount_pkr IS NOT NULL THEN v_rev.eligible_member_count * v_track.fee_amount_pkr ELSE NULL END,
-    'projected_delta_pkr', CASE WHEN v_track.fee_amount_pkr IS NOT NULL THEN (v_rev.eligible_member_count * v_track.fee_amount_pkr) - v_approved_paid ELSE NULL END
+    'projected_liability_pkr', CASE WHEN v_track.fee_amount_pkr IS NOT NULL THEN v_track.fee_amount_pkr ELSE NULL END,
+    'projected_delta_pkr', CASE WHEN v_track.fee_amount_pkr IS NOT NULL THEN v_track.fee_amount_pkr - v_approved_paid ELSE NULL END
   );
 END;
 $$;
