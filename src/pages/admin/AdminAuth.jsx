@@ -44,10 +44,10 @@ export default function AdminAuth({ onLoginSuccess, onBackToSite }) {
       {/* Background Subtle Grid */}
       <div className="absolute inset-0 bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:20px_20px] opacity-70 pointer-events-none" />
 
-      <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl shadow-xl p-8 sm:p-10 relative z-10 transition-all">
+      <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl shadow-xl p-5 sm:p-10 relative z-10 transition-all">
         {/* Header */}
-        <div className="flex justify-between items-start mb-6 pb-6 border-b border-slate-100">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap justify-between items-start gap-3 mb-6 pb-6 border-b border-slate-100">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="w-10 h-10 flex items-center justify-center">
               <img
                 src={`${import.meta.env.BASE_URL}CUI%20Logo.png`}

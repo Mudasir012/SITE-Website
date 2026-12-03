@@ -8,10 +8,10 @@ export function AuthShell({ title, subtitle, action, wide = false, children }) {
       <div
         className={`${
           wide ? 'max-w-3xl' : 'max-w-md'
-        } w-full bg-white border border-slate-200 rounded-2xl shadow-xl p-8 sm:p-10 relative z-10`}
+        } w-full bg-white border border-slate-200 rounded-2xl shadow-xl p-5 sm:p-10 relative z-10`}
       >
-        <div className="flex justify-between items-start mb-6 pb-6 border-b border-slate-100">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap justify-between items-start gap-3 mb-6 pb-6 border-b border-slate-100">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="w-10 h-10 flex items-center justify-center">
               <img
                 src={`${import.meta.env.BASE_URL}CUI%20Logo.png`}

@@ -172,7 +172,7 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
           className="mt-8 grid gap-8 border-b border-white/10 pb-12 lg:grid-cols-12 lg:items-center"
         >
-          <div className="lg:col-span-8">
+          <div className="min-w-0 lg:col-span-8">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] ${accentBg}`}>
                 {item.category}
@@ -186,8 +186,8 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
             </div>
 
             <h1
-              className="mt-5 font-bold uppercase leading-[0.88] tracking-[-0.055em] text-arcade-bone"
-              style={{ fontSize: 'clamp(2.6rem, 6vw, 4.8rem)' }}
+              className="mt-5 break-words font-bold uppercase leading-[0.9] tracking-[-0.055em] text-arcade-bone"
+              style={{ fontSize: 'clamp(1.85rem, 6vw, 4.8rem)' }}
             >
               {item.name}
             </h1>
@@ -316,8 +316,8 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
         </section>
 
         {/* Rules + Inquiries */}
-        <section className="grid gap-12 pt-12 lg:grid-cols-12">
-          <div className="lg:col-span-8">
+        <section className="grid gap-10 pt-12 lg:grid-cols-12 lg:gap-12">
+          <div className="min-w-0 lg:col-span-8">
             <p className={`text-[10px] font-bold uppercase tracking-[0.22em] ${accentText}`}>
               Guidelines
             </p>
@@ -338,9 +338,9 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
             </ol>
           </div>
 
-          <aside className="lg:col-span-4">
-            <div className="sticky top-24 space-y-6">
-              <div className="border border-white/15 bg-arcade-coal p-6">
+          <aside className="min-w-0 lg:col-span-4">
+            <div className="space-y-6 lg:sticky lg:top-24">
+              <div className="border border-white/15 bg-arcade-coal p-5 sm:p-6">
                 <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-arcade-lime">
                   Event Inquiries & Contact
                 </p>
@@ -349,9 +349,9 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
                 </p>
                 <a
                   href={`mailto:${item.contactEmail}`}
-                  className="mt-4 inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-arcade-bone transition-colors hover:text-arcade-lime"
+                  className="mt-4 inline-flex items-center gap-2 break-all text-xs font-bold uppercase tracking-[0.12em] text-arcade-bone transition-colors hover:text-arcade-lime"
                 >
-                  <Mail className="h-4 w-4 text-arcade-lime" aria-hidden="true" />
+                  <Mail className="h-4 w-4 shrink-0 text-arcade-lime" aria-hidden="true" />
                   {item.contactEmail}
                 </a>
               </div>

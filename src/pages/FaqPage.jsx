@@ -122,9 +122,9 @@ export default function FaqPage() {
   };
 
   return (
-    <div className="min-h-screen bg-arcade-ink pb-24 pt-14 font-display text-arcade-bone sm:pt-16 md:pt-20">
+    <div className="min-h-screen bg-arcade-ink pb-20 pt-4 font-display text-arcade-bone sm:pb-24 sm:pt-10 md:pt-14">
       {/* Hero — information desk, no media */}
-      <section className="relative overflow-hidden border-b border-white/10 py-20 sm:py-28">
+      <section className="relative overflow-hidden border-b border-white/10 py-14 sm:py-24">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 right-0 hidden w-[34%] border-l border-white/10 lg:block"
@@ -155,8 +155,8 @@ export default function FaqPage() {
           <RevealHeading
             as="h1"
             lines={[{ text: 'Questions,' }, { text: 'answered.', accent: true }]}
-            className="font-display font-bold uppercase leading-[0.82] tracking-[-0.06em] text-arcade-bone"
-            style={{ fontSize: 'clamp(3.6rem, 9.5vw, 7.5rem)' }}
+            className="font-display font-bold uppercase leading-[0.86] tracking-[-0.06em] text-arcade-bone"
+            style={{ fontSize: 'clamp(2.25rem, 9vw, 7.5rem)' }}
           />
 
           <div className="mt-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:pr-[38%]">
@@ -328,9 +328,9 @@ export default function FaqPage() {
             </h2>
             <a
               href={`mailto:${event.contact.email}`}
-              className="mt-4 inline-flex items-center gap-2 font-display text-sm font-bold text-arcade-lime hover:underline"
+              className="mt-4 inline-flex items-center gap-2 break-all font-display text-sm font-bold text-arcade-lime hover:underline"
             >
-              <Mail className="h-4 w-4" aria-hidden="true" />
+              <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
               {event.contact.email}
             </a>
           </div>
@@ -338,7 +338,7 @@ export default function FaqPage() {
             href={event.registrationUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex shrink-0 items-center gap-3 bg-arcade-lime px-6 py-4 font-display text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink"
+            className="group inline-flex w-full shrink-0 items-center justify-center gap-3 bg-arcade-lime px-5 py-4 font-display text-[11px] font-bold uppercase tracking-[0.16em] text-arcade-ink transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink sm:w-auto sm:px-6 sm:tracking-[0.18em]"
           >
             Register as an Ambassador
             <ArrowUpRight

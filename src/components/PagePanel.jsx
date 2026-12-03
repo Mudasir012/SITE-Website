@@ -94,7 +94,7 @@ export default function PagePanel({
           )}
           {title && (
             <h1
-              className={`mt-1 font-display text-2xl font-bold uppercase leading-[1.05] tracking-[-0.04em] sm:text-3xl ${
+              className={`mt-1 break-words font-display text-2xl font-bold uppercase leading-[1.05] tracking-[-0.04em] sm:text-3xl ${
                 isDark ? 'text-arcade-bone' : 'text-slate-900'
               }`}
             >

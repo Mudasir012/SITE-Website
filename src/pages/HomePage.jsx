@@ -74,7 +74,7 @@ function RouteRail() {
 }
 
 const ticketBase =
-  'group relative inline-flex items-center justify-center gap-3 bg-arcade-lime px-6 py-4 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink shadow-[0_18px_45px_-22px_rgba(0,0,0,0.95)] transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink';
+  'group relative inline-flex max-w-full items-center justify-center gap-2.5 bg-arcade-lime px-4 py-3.5 text-[10px] font-bold uppercase tracking-[0.14em] text-arcade-ink shadow-[0_18px_45px_-22px_rgba(0,0,0,0.95)] transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink sm:gap-3 sm:px-6 sm:py-4 sm:text-[11px] sm:tracking-[0.18em]';
 
 function TicketLink({ href, children, className = '' }) {
   return (
@@ -193,13 +193,13 @@ function CountdownStrip() {
   }
 
   return (
-    <div role="timer" aria-label="Countdown to CITE 2026" className="grid max-w-lg grid-cols-4 gap-3 sm:gap-5">
+    <div role="timer" aria-label="Countdown to CITE 2026" className="grid max-w-lg grid-cols-4 gap-2 sm:gap-5">
       {units.map(({ label, value }) => (
         <div key={label} className="border-t border-white/20 pt-3">
-          <span className="block font-display text-3xl font-bold tabular-nums tracking-[-0.04em] text-arcade-bone sm:text-4xl">
+          <span className="block font-display text-2xl font-bold tabular-nums tracking-[-0.04em] text-arcade-bone sm:text-4xl">
             {pad(value)}
           </span>
-          <span className="mt-1 block font-display text-[10px] font-bold uppercase tracking-[0.2em] text-arcade-mute">
+          <span className="mt-1 block font-display text-[9px] font-bold uppercase tracking-[0.14em] text-arcade-mute sm:text-[10px] sm:tracking-[0.2em]">
             {label}
           </span>
         </div>
@@ -212,9 +212,9 @@ function DayRoute({ onNavigate }) {
   const reduced = useReducedMotion();
 
   return (
-    <section className="bg-arcade-coal py-24 sm:py-32">
-      <div className="wrap grid gap-14 lg:grid-cols-12 lg:gap-16">
-        <div className="lg:col-span-6">
+    <section className="overflow-x-clip bg-arcade-coal py-16 sm:py-24 lg:py-32">
+      <div className="wrap grid gap-12 lg:grid-cols-12 lg:gap-16">
+        <div className="min-w-0 lg:col-span-6">
           <RevealHeading
             lines={[
               { text: 'One day.' },
@@ -222,7 +222,7 @@ function DayRoute({ onNavigate }) {
               { text: 'to win.' },
             ]}
             className="font-display font-bold uppercase leading-[0.9] tracking-[-0.05em] text-arcade-bone"
-            style={{ fontSize: 'clamp(2.8rem, 6vw, 5.5rem)' }}
+            style={{ fontSize: 'clamp(2.15rem, 6vw, 5.5rem)' }}
           />
           <Reveal className="mt-7 max-w-xl font-display text-base leading-relaxed text-arcade-mute sm:text-lg" delay={0.12}>
             Check in at nine, form a team, choose an arena, and ship something real before the
@@ -292,13 +292,13 @@ function ArenaSection({ onNavigate }) {
   );
 
   return (
-    <section className="overflow-hidden bg-arcade-ink py-24 sm:py-32">
+    <section className="overflow-hidden bg-arcade-ink py-16 sm:py-24 lg:py-32">
       <div className="wrap">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <RevealHeading
             lines={[{ text: 'Choose your arena.' }]}
             className="font-display font-bold uppercase leading-[0.9] tracking-[-0.05em] text-arcade-bone"
-            style={{ fontSize: 'clamp(2.8rem, 6vw, 5.5rem)' }}
+            style={{ fontSize: 'clamp(2.15rem, 6vw, 5.5rem)' }}
           />
           <Reveal delay={0.12}>
             <button
@@ -312,7 +312,7 @@ function ArenaSection({ onNavigate }) {
           </Reveal>
         </div>
 
-        <div className="mt-14 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-12 [perspective:1200px]">
+        <div className="mt-10 grid grid-cols-1 gap-4 sm:mt-14 sm:grid-cols-2 sm:gap-6 lg:grid-cols-12 [perspective:1200px]">
           {featuredEvents.map((item, index) => (
             <motion.button
               key={item.name}
@@ -321,7 +321,7 @@ function ArenaSection({ onNavigate }) {
               whileHover={reduced ? undefined : { rotateY: 5, rotateX: -4, y: -8 }}
               transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
               style={{ transformStyle: 'preserve-3d' }}
-              className={`group relative col-span-1 min-h-[230px] overflow-hidden border border-white/10 bg-arcade-coal text-left shadow-[0_28px_60px_-34px_rgba(0,0,0,0.95)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-lime focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink sm:min-h-[280px] lg:min-h-[320px] ${arenaTileClasses[index]}`}
+              className={`group relative col-span-1 min-h-[210px] overflow-hidden border border-white/10 bg-arcade-coal text-left shadow-[0_28px_60px_-34px_rgba(0,0,0,0.95)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-lime focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink sm:min-h-[260px] lg:min-h-[320px] ${arenaTileClasses[index]}`}
             >
               <motion.div
                 initial={reduced ? undefined : { clipPath: 'inset(14% 0 0 0)' }}
@@ -338,7 +338,7 @@ function ArenaSection({ onNavigate }) {
                 />
               </motion.div>
               <span aria-hidden="true" className="absolute inset-0 bg-arcade-ink/35" />
-              <span className="relative flex h-full min-h-[230px] flex-col justify-between p-4 sm:min-h-[280px] sm:p-5 lg:min-h-[320px]" style={{ transform: 'translateZ(28px)' }}>
+              <span className="relative flex h-full min-h-[210px] flex-col justify-between p-4 sm:min-h-[260px] sm:p-5 lg:min-h-[320px]" style={{ transform: 'translateZ(28px)' }}>
                 <span
                   className={`inline-flex w-fit px-2.5 py-1 font-display text-[9px] font-bold uppercase tracking-[0.18em] ${
                     item.code === 'A' ? 'bg-arcade-violet text-white' : 'bg-arcade-limeHot text-white'
@@ -366,19 +366,32 @@ function ArenaSection({ onNavigate }) {
 
 function CampusSection({ onNavigate }) {
   const reduced = useReducedMotion();
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : false
+  );
   const sectionRef = useRef(null);
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start end', 'end start'] });
   const fold = useTransform(scrollYProgress, [0, 0.5, 1], [-14, 0, 9]);
   const accents = ['bg-arcade-lime', 'bg-arcade-violet', 'bg-arcade-limeHot'];
 
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 768px)');
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  const disable3D = reduced || !isDesktop;
+
   return (
-    <section ref={sectionRef} className="bg-arcade-coal py-24 sm:py-32">
+    <section ref={sectionRef} className="overflow-x-clip bg-arcade-coal py-16 sm:py-24 lg:py-32">
       <div className="wrap grid gap-12 lg:grid-cols-12 lg:gap-16">
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <RevealHeading
             lines={[{ text: 'Built on a real campus.' }]}
             className="font-display font-bold uppercase leading-[0.9] tracking-[-0.05em] text-arcade-bone"
-            style={{ fontSize: 'clamp(2.8rem, 5.5vw, 4.8rem)' }}
+            style={{ fontSize: 'clamp(2.15rem, 5.5vw, 4.8rem)' }}
           />
           <Reveal className="mt-7 max-w-lg font-display text-base leading-relaxed text-arcade-mute sm:text-lg" delay={0.1}>
             {event.university.name}, {event.university.campus}. A computing department, a
@@ -386,7 +399,7 @@ function CampusSection({ onNavigate }) {
           </Reveal>
           <Reveal className="mt-4" delay={0.16}>
             <p className="inline-flex items-center gap-2 font-display text-sm font-bold uppercase tracking-[0.12em] text-arcade-bone/80">
-              <MapPin className="h-4 w-4 text-arcade-lime" aria-hidden="true" />
+              <MapPin className="h-4 w-4 shrink-0 text-arcade-lime" aria-hidden="true" />
               {event.city}
             </p>
           </Reveal>
@@ -402,16 +415,16 @@ function CampusSection({ onNavigate }) {
           </Reveal>
         </div>
 
-        <div className="lg:col-span-7 [perspective:1200px]">
+        <div className="min-w-0 lg:col-span-7 md:[perspective:1200px]">
           <motion.div
-            style={reduced ? undefined : { rotateX: fold, transformStyle: 'preserve-3d' }}
+            style={disable3D ? undefined : { rotateX: fold, transformStyle: 'preserve-3d' }}
             className="grid gap-4 sm:grid-cols-3"
           >
             {event.university.facts.map((fact, index) => (
               <div
                 key={fact.title}
-                className="relative flex min-h-[250px] flex-col border border-white/10 bg-arcade-ink p-5 shadow-[0_24px_55px_-30px_rgba(0,0,0,0.95)]"
-                style={reduced ? undefined : { transform: `translateZ(${index * 20}px)` }}
+                className="relative flex min-h-[190px] flex-col border border-white/10 bg-arcade-ink p-5 shadow-[0_24px_55px_-30px_rgba(0,0,0,0.95)] sm:min-h-[250px]"
+                style={disable3D ? undefined : { transform: `translateZ(${index * 20}px)` }}
               >
                 <span aria-hidden="true" className={`h-1.5 w-10 ${accents[index % accents.length]}`} />
                 <h3 className="mt-6 font-display text-lg font-bold uppercase leading-tight tracking-[-0.03em] text-arcade-bone">
@@ -429,36 +442,36 @@ function CampusSection({ onNavigate }) {
 
 function ClosingCTA() {
   return (
-    <section className="bg-arcade-ink py-24 sm:py-32">
+    <section className="overflow-x-clip bg-arcade-ink py-16 sm:py-24 lg:py-32">
       <div className="wrap">
-        <div className="relative border border-white/10 bg-arcade-coal p-7 sm:p-12">
-          <span aria-hidden="true" className="absolute -right-5 -top-5 h-20 w-20 rotate-12 bg-arcade-lime" />
+        <div className="relative border border-white/10 bg-arcade-coal p-5 sm:p-10 lg:p-12">
+          <span aria-hidden="true" className="absolute -right-2.5 -top-2.5 h-12 w-12 rotate-12 bg-arcade-lime sm:-right-5 sm:-top-5 sm:h-20 sm:w-20" />
           <div className="grid gap-10 lg:grid-cols-[1fr_350px] lg:items-center">
-            <div>
+            <div className="min-w-0">
               <RevealHeading
                 lines={[{ text: 'Ready' }, { text: 'to enter?' }]}
                 className="font-display font-bold uppercase leading-[0.86] tracking-[-0.05em] text-arcade-bone"
-                style={{ fontSize: 'clamp(3rem, 8vw, 6rem)' }}
+                style={{ fontSize: 'clamp(2.4rem, 8vw, 6rem)' }}
               />
-              <Reveal className="mt-10 flex flex-col gap-7 sm:flex-row sm:items-end sm:justify-between" delay={0.12}>
+              <Reveal className="mt-8 flex flex-col gap-6 sm:mt-10 sm:flex-row sm:items-end sm:justify-between" delay={0.12}>
                 <div>
-                  <p className="font-display text-sm font-bold uppercase tracking-[0.16em] text-arcade-lime">
+                  <p className="font-display text-xs font-bold uppercase tracking-[0.14em] text-arcade-lime sm:text-sm sm:tracking-[0.16em]">
                     12 December 2026 · {event.venueShort}
                   </p>
                   <p className="mt-2 max-w-md font-display text-sm leading-relaxed text-arcade-mute">
                     Open to degree students across Pakistan. Bring a team or find one on campus.
                   </p>
-                  <p className="mt-2 font-display text-xs font-bold uppercase tracking-[0.14em] text-arcade-bone/80">
+                  <p className="mt-2 font-display text-xs font-bold uppercase tracking-[0.12em] text-arcade-bone/80 sm:tracking-[0.14em]">
                     Registration closes {event.registrationDeadlineLabel} · Prize pool {event.prizePool}
                   </p>
                 </div>
-                <TicketLink href={event.registrationUrl} className="shrink-0">
+                <TicketLink href={event.registrationUrl} className="w-full shrink-0 sm:w-auto">
                   Register as an Ambassador
                 </TicketLink>
               </Reveal>
             </div>
 
-            <div className="flex justify-center lg:justify-end">
+            <div className="hidden lg:flex lg:justify-end">
               <HeroPass />
             </div>
           </div>
@@ -541,12 +554,12 @@ export default function HomePage({ onNavigate }) {
             </p>
           </motion.div>
 
-          <div className="py-8 sm:py-10 lg:py-12">
+          <div className="py-6 sm:py-10 lg:py-12">
             <div className="flex flex-col gap-10 lg:flex-row lg:items-end lg:justify-between lg:gap-16">
               <motion.h1
                 variants={item}
-                className="font-display font-bold uppercase leading-[0.78] tracking-[-0.06em] text-arcade-bone"
-                style={{ fontSize: 'clamp(4.5rem, 14vw, 11rem)' }}
+                className="font-display font-bold uppercase leading-[0.8] tracking-[-0.06em] text-arcade-bone"
+                style={{ fontSize: 'clamp(3.3rem, 14vw, 11rem)' }}
               >
                 CITE<span className="text-arcade-lime">&apos;26</span>
               </motion.h1>
@@ -567,7 +580,7 @@ export default function HomePage({ onNavigate }) {
               </motion.div>
             </div>
 
-            <motion.div variants={item} className="mt-8">
+            <motion.div variants={item} className="mt-7 sm:mt-8">
               <button
                 type="button"
                 onClick={() => onNavigate('tracks', '/tracks')}
@@ -581,24 +594,31 @@ export default function HomePage({ onNavigate }) {
 
           <motion.div
             variants={item}
-            className="grid grid-cols-2 border-t border-white/20 lg:grid-cols-4"
+            className="grid grid-cols-2 border-t border-white/20 sm:grid-cols-3 lg:grid-cols-4"
           >
             {[
               { label: 'Date', value: '12 Dec 2026' },
               { label: 'Campus', value: 'CUI Abbottabad Dhamtour' },
-              { label: 'Events', value: '18 competitions' },
+              { label: 'Events', value: '18 competitions', spanMobile: true },
             ].map((fact) => (
-              <div key={fact.label} className="border-b border-white/20 px-1 py-3.5 sm:px-4 sm:py-4 lg:border-b-0 lg:border-r">
+              <div
+                key={fact.label}
+                className={`border-b border-white/20 px-2 py-3.5 sm:border-r sm:px-4 sm:py-4 lg:border-b-0 ${
+                  fact.spanMobile ? 'col-span-2 sm:col-span-1' : ''
+                }`}
+              >
                 <p className="font-display text-[9px] font-bold uppercase tracking-[0.2em] text-arcade-mute">
                   {fact.label}
                 </p>
-                <p className="mt-2 font-display text-sm font-bold uppercase tracking-[-0.01em] text-arcade-bone sm:text-base">
+                <p className="mt-1.5 font-display text-sm font-bold uppercase tracking-[-0.01em] text-arcade-bone sm:mt-2 sm:text-base">
                   {fact.value}
                 </p>
               </div>
             ))}
-            <div className="col-span-2 flex items-center justify-start px-1 py-3.5 sm:px-4 sm:py-4 lg:col-span-1 lg:border-b-0 lg:justify-end">
-              <TicketLink href={event.registrationUrl}>Register as an Ambassador</TicketLink>
+            <div className="col-span-2 flex items-center justify-start px-1 py-3.5 sm:col-span-3 sm:px-4 sm:py-4 lg:col-span-1 lg:border-b-0 lg:justify-end">
+              <TicketLink href={event.registrationUrl} className="w-full sm:w-auto">
+                Register as an Ambassador
+              </TicketLink>
             </div>
           </motion.div>
         </motion.div>

@@ -769,7 +769,7 @@ export default function AmbassadorFinancePanel({ initialTeamId = null, onTeamsUp
 
           <div className="grid gap-6 lg:grid-cols-3">
             {/* Left 2 Columns: Roster + Invoices + Payments */}
-            <div className="space-y-6 lg:col-span-2">
+            <div className="min-w-0 space-y-6 lg:col-span-2">
               {/* Roster Card */}
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
@@ -1208,7 +1208,7 @@ export default function AmbassadorFinancePanel({ initialTeamId = null, onTeamsUp
             </div>
 
             {/* Right Sidebar: Submit & Revisions */}
-            <aside className="space-y-5">
+            <aside className="min-w-0 space-y-5">
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Submit for Finance Review
@@ -1502,7 +1502,7 @@ export default function AmbassadorFinancePanel({ initialTeamId = null, onTeamsUp
 
               {/* C. Delegation Financial Summary, Submission, Active Invoice & Payment Upload */}
               <div className="grid gap-5 lg:grid-cols-3">
-                <div className="space-y-5 lg:col-span-2">
+                <div className="min-w-0 space-y-5 lg:col-span-2">
                   {/* Track Fee Breakdown */}
                   <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -1715,7 +1715,7 @@ export default function AmbassadorFinancePanel({ initialTeamId = null, onTeamsUp
                 </div>
 
                 {/* Right Sidebar: Submit Complete Delegation */}
-                <aside className="space-y-5">
+                <aside className="min-w-0 space-y-5">
                   <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                       Submit Campus Delegation
@@ -1842,7 +1842,7 @@ export default function AmbassadorFinancePanel({ initialTeamId = null, onTeamsUp
                   </p>
                 ) : (
                   <div className="mt-3 overflow-x-auto">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[720px] text-left text-xs">
                       <thead className="border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         <tr>
                           <th className="py-2 pr-3">Student</th>

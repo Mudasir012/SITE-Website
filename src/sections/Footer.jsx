@@ -112,10 +112,10 @@ export default function Footer({ onNavigate }) {
             <li>
               <a
                 href={`mailto:${event.contact.email}`}
-                className="flex items-center gap-2 transition-colors hover:text-white"
+                className="flex min-w-0 items-center gap-2 transition-colors hover:text-white"
               >
                 <Mail className="h-4 w-4 shrink-0 text-arcade-lime" aria-hidden="true" />
-                <span>{event.contact.email}</span>
+                <span className="break-all">{event.contact.email}</span>
               </a>
             </li>
             <li className="flex items-start gap-2">
@@ -129,7 +129,7 @@ export default function Footer({ onNavigate }) {
       {/* Sub-footer */}
       <div className="border-t border-white/10 py-6 font-display text-xs text-arcade-mute">
         <div className="wrap flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <p>COMSATS Innovations And Tech Expo 2026 COMSATS University Islamabad, Abbottabad Campus.</p>
+          <p className="text-center sm:text-left">COMSATS Innovations And Tech Expo 2026 COMSATS University Islamabad, Abbottabad Campus.</p>
           <button
             type="button"
             onClick={scrollToTop}

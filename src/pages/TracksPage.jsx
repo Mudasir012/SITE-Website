@@ -34,9 +34,9 @@ export default function TracksPage({ onNavigate }) {
   const events = tracks;
 
   return (
-    <div className="min-h-screen bg-arcade-ink pb-24 pt-14 font-display text-arcade-bone sm:pt-16 md:pt-20">
+    <div className="min-h-screen bg-arcade-ink pb-20 pt-4 font-display text-arcade-bone sm:pb-24 sm:pt-10 md:pt-14">
       {/* Competition index — deliberately typographic, no hero media */}
-      <section className="relative overflow-hidden border-b border-white/10 bg-arcade-ink py-20 sm:py-28">
+      <section className="relative overflow-hidden border-b border-white/10 py-14 sm:py-24">
         <div
           aria-hidden="true"
           className="absolute inset-y-0 right-0 hidden w-[36%] border-l border-white/10 bg-arcade-coal lg:block"
@@ -63,8 +63,8 @@ export default function TracksPage({ onNavigate }) {
             initial={reduced ? false : { opacity: 0, y: 32 }}
             animate={reduced ? undefined : { opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-            className="max-w-4xl font-display font-bold uppercase leading-[0.82] tracking-[-0.06em] text-arcade-bone"
-            style={{ fontSize: 'clamp(3.8rem, 10vw, 8rem)' }}
+            className="max-w-4xl font-display font-bold uppercase leading-[0.86] tracking-[-0.06em] text-arcade-bone"
+            style={{ fontSize: 'clamp(2.1rem, 9.5vw, 8rem)' }}
           >
             Competitions
           </motion.h1>
@@ -146,10 +146,10 @@ export default function TracksPage({ onNavigate }) {
       })}
 
       {/* Closing register action — a quiet band after the dense index */}
-      <section className="bg-arcade-coal py-20 sm:py-24">
+      <section className="bg-arcade-coal py-16 sm:py-24">
         <div className="wrap">
-          <Reveal className="border border-white/10 bg-arcade-ink p-8 sm:p-12">
-            <div className="flex flex-col gap-8 sm:flex-row sm:items-end sm:justify-between">
+          <Reveal className="border border-white/10 bg-arcade-ink p-5 sm:p-10 lg:p-12">
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
               <div>
                 <h2 className="font-display text-2xl font-bold uppercase leading-[1.05] tracking-[-0.045em] text-arcade-bone sm:text-4xl">
                   Register once, compete in any event
@@ -160,7 +160,7 @@ export default function TracksPage({ onNavigate }) {
                 href={event.registrationUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group inline-flex shrink-0 items-center justify-center gap-3 bg-arcade-lime px-6 py-4 font-display text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink"
+                className="group inline-flex w-full shrink-0 items-center justify-center gap-3 bg-arcade-lime px-5 py-4 font-display text-[11px] font-bold uppercase tracking-[0.16em] text-arcade-ink transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink sm:w-auto sm:px-6 sm:tracking-[0.18em]"
               >
                 Register for CITE 2026
                 <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />

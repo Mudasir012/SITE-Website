@@ -50,7 +50,7 @@ export default function EventCard({
       style={{ transformPerspective: 900, transformStyle: 'preserve-3d' }}
       className={`group relative flex h-full min-h-[340px] overflow-hidden border border-white/10 bg-arcade-coal shadow-[0_28px_60px_-42px_rgba(0,0,0,0.95)] transition-colors duration-300 hover:border-white/25 focus-within:border-white/30 ${className}`}
     >
-      <div className="relative z-10 flex w-[54px] shrink-0 flex-col items-center justify-between border-r border-white/10 bg-arcade-ink px-2 py-4">
+      <div className="relative z-10 flex w-11 shrink-0 flex-col items-center justify-between border-r border-white/10 bg-arcade-ink px-1.5 py-4 sm:w-[54px] sm:px-2">
         <span className={`font-display text-[10px] font-bold uppercase tracking-[0.18em] ${accent.text}`}>
           {event.code || 'C'}
         </span>
@@ -104,16 +104,16 @@ export default function EventCard({
           <span aria-hidden="true" className={`absolute bottom-0 left-0 h-[3px] w-16 ${accent.block}`} />
         </div>
 
-        <div className="flex flex-1 flex-col p-5">
+        <div className="flex flex-1 flex-col p-4 sm:p-5">
           <div>
-            <h3 className="font-display text-xl font-bold uppercase leading-[1.05] tracking-[-0.04em] text-arcade-bone sm:text-2xl">
+            <h3 className="break-words font-display text-lg font-bold uppercase leading-[1.08] tracking-[-0.04em] text-arcade-bone sm:text-xl lg:text-2xl">
               {event.name}
             </h3>
             <p className="mt-2 font-display text-xs leading-relaxed text-arcade-mute">{event.category}</p>
           </div>
 
-          <dl className="mt-4 grid grid-cols-2 gap-px border border-white/10 bg-white/10">
-            <div className="bg-arcade-ink px-3 py-2.5">
+          <dl className="mt-4 grid grid-cols-1 gap-px border border-white/10 bg-white/10 sm:grid-cols-2">
+            <div className="min-w-0 bg-arcade-ink px-3 py-2.5">
               <dt className="font-display text-[9px] font-bold uppercase tracking-[0.16em] text-arcade-mute">
                 Prize pool
               </dt>
@@ -121,7 +121,7 @@ export default function EventCard({
                 {event.prize || 'To be announced'}
               </dd>
             </div>
-            <div className="bg-arcade-ink px-3 py-2.5">
+            <div className="min-w-0 bg-arcade-ink px-3 py-2.5">
               <dt className="font-display text-[9px] font-bold uppercase tracking-[0.16em] text-arcade-mute">
                 Format
               </dt>
@@ -171,7 +171,7 @@ export default function EventCard({
         viewport={{ once: true, amount: 0.2 }}
         transition={{ duration: 0.6, delay: enterDelay + 0.12, ease: [0.16, 1, 0.3, 1] }}
         style={{ originX: 0 }}
-        className={`absolute bottom-0 left-[54px] right-0 h-[2px] ${accent.block}`}
+        className={`absolute bottom-0 left-11 right-0 h-[2px] sm:left-[54px] ${accent.block}`}
       />
     </motion.article>
   );

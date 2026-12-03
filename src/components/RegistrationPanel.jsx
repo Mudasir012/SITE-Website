@@ -72,7 +72,7 @@ const inputClass = (hasError) =>
 
 function Field({ id, label, icon: Icon, error, hint, required, children }) {
   return (
-    <div>
+    <div className="min-w-0">
       <label
         htmlFor={id}
         className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-arcade-mute"
@@ -97,9 +97,9 @@ function Field({ id, label, icon: Icon, error, hint, required, children }) {
 function SummaryRow({ label, value, mono = false }) {
   return (
     <div className="flex items-start justify-between gap-4 py-3">
-      <dt className="text-[10px] font-bold uppercase tracking-[0.18em] text-arcade-mute">{label}</dt>
+      <dt className="shrink-0 text-[10px] font-bold uppercase tracking-[0.18em] text-arcade-mute">{label}</dt>
       <dd
-        className={`text-right text-sm font-semibold text-arcade-bone ${
+        className={`min-w-0 break-words text-right text-sm font-semibold text-arcade-bone ${
           mono ? 'font-mono text-xs tracking-[0.08em]' : ''
         }`}
       >
@@ -389,7 +389,7 @@ export default function RegistrationPanel({ event, onBack }) {
               <ul className="mt-3 divide-y divide-white/10 border-y border-white/10">
                 {[{ ...form, isLeader: true }, ...members].map((person, index) => (
                   <li key={index} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                    <span className="text-sm font-semibold text-arcade-bone">
+                    <span className="min-w-0 text-sm font-semibold text-arcade-bone">
                       {person.fullName}
                       {person.isLeader && (
                         <span className="ml-2 border border-arcade-lime/50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-arcade-lime">
@@ -397,7 +397,7 @@ export default function RegistrationPanel({ event, onBack }) {
                         </span>
                       )}
                     </span>
-                    <span className="font-mono text-[11px] text-arcade-mute">{person.email}</span>
+                    <span className="min-w-0 break-all font-mono text-[11px] text-arcade-mute">{person.email}</span>
                   </li>
                 ))}
               </ul>
@@ -491,7 +491,7 @@ export default function RegistrationPanel({ event, onBack }) {
           </fieldset>
 
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
+            <div className="min-w-0 sm:col-span-2">
               <Field
                 id="reg-university"
                 label="Institution"
@@ -779,11 +779,11 @@ export default function RegistrationPanel({ event, onBack }) {
             </Field>
           </div>
 
-          <div className="mt-7 flex flex-wrap items-center gap-3 border-t border-white/10 pt-5">
+          <div className="mt-7 flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:flex-wrap sm:items-center">
             <button
               type="submit"
               disabled={status === 'submitting'}
-              className="group inline-flex items-center justify-center gap-2 bg-arcade-lime px-6 py-4 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0"
+              className="group inline-flex w-full items-center justify-center gap-2 bg-arcade-lime px-6 py-4 text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0 sm:w-auto"
             >
               {status === 'submitting' ? (
                 <>

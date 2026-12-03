@@ -39,7 +39,7 @@ function FilterRail({ items, value, onChange }) {
     <div
       role="group"
       aria-label="Filter sessions by type"
-      className="inline-flex flex-wrap items-center gap-1 border border-white/10 bg-arcade-ink p-1"
+      className="flex w-full flex-wrap items-center gap-1 border border-white/10 bg-arcade-ink p-1 sm:inline-flex sm:w-auto"
     >
       {items.map(({ id, label, count }) => {
         const isActive = value === id;
@@ -199,9 +199,9 @@ export default function SchedulePage() {
   const activeSession = filteredSessions[activeIndex] || filteredSessions[0] || eventSchedule.sessions[0];
 
   return (
-    <div className="min-h-screen bg-arcade-ink pb-24 pt-14 font-display text-arcade-bone sm:pt-16 md:pt-20">
+    <div className="min-h-screen bg-arcade-ink pb-20 pt-4 font-display text-arcade-bone sm:pb-24 sm:pt-10 md:pt-14">
       {/* Hero — typographic run-of-show board, no media */}
-      <section className="relative overflow-hidden border-b border-white/10 py-20 sm:py-28">
+      <section className="relative overflow-hidden border-b border-white/10 py-14 sm:py-24">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 right-0 hidden w-[34%] border-l border-white/10 lg:block"
@@ -233,8 +233,8 @@ export default function SchedulePage() {
             initial={reduced ? false : { opacity: 0, y: 32 }}
             animate={reduced ? undefined : { opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.06, ease: [0.16, 1, 0.3, 1] }}
-            className="max-w-4xl font-display font-bold uppercase leading-[0.82] tracking-[-0.06em] text-arcade-bone"
-            style={{ fontSize: 'clamp(3.5rem, 9.5vw, 7.5rem)' }}
+            className="max-w-4xl font-display font-bold uppercase leading-[0.86] tracking-[-0.06em] text-arcade-bone"
+            style={{ fontSize: 'clamp(2.5rem, 9.5vw, 7.5rem)' }}
           >
             Run of show
           </motion.h1>
@@ -297,7 +297,7 @@ export default function SchedulePage() {
       </section>
 
       {/* Mobile live-position HUD */}
-      <div className="sticky top-14 z-30 border-b border-white/10 bg-arcade-ink px-4 py-3 sm:top-16 lg:hidden">
+      <div className="sticky top-16 z-30 border-b border-white/10 bg-arcade-ink py-3 sm:top-[72px] lg:hidden">
         <div className="wrap">
           <div className="flex items-center gap-3">
             <span className="font-display text-[9px] font-bold uppercase tracking-[0.2em] text-arcade-mute">
@@ -320,7 +320,7 @@ export default function SchedulePage() {
       </div>
 
       {/* Scroll-driven time shaft */}
-      <section ref={timelineRef} className="relative bg-arcade-coal py-16 sm:py-24">
+      <section ref={timelineRef} className="relative overflow-x-clip bg-arcade-coal py-16 sm:py-24">
         <div className="wrap grid gap-12 lg:grid-cols-[220px_1fr]">
           <aside className="hidden lg:block">
             <div className="sticky top-28">
@@ -405,7 +405,7 @@ export default function SchedulePage() {
             href={event.registrationUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="group inline-flex shrink-0 items-center gap-3 bg-arcade-lime px-6 py-4 font-display text-[11px] font-bold uppercase tracking-[0.18em] text-arcade-ink transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink"
+            className="group inline-flex w-full shrink-0 items-center justify-center gap-3 bg-arcade-lime px-5 py-4 font-display text-[11px] font-bold uppercase tracking-[0.16em] text-arcade-ink transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-arcade-bone focus-visible:ring-offset-2 focus-visible:ring-offset-arcade-ink sm:w-auto sm:px-6 sm:tracking-[0.18em]"
           >
             Register as an Ambassador
             <ArrowUpRight
