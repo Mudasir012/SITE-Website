@@ -306,15 +306,16 @@ export const competitionCategories = [
         name: 'Parliamentary Debates',
         image: photo(6950207),
         teamSize: '1 – 4 members',
-        roles: ['Speaker', 'Rebuttalist'],
+        language: 'English & Urdu',
+        roles: ['Speaker', 'Rebuttalist', 'Points of Information (POI) Participation'],
         description:
           'Articulate compelling arguments on technology, ethics, and society in structured parliamentary-style rounds judged on logic, delivery, rebuttal strength, and poise.',
         breakdown: [
-          { phase: 'Morning', title: 'Motion Announcement & Prep' },
-          { phase: 'Midday', title: 'Preliminary Debate Rounds' },
-          { phase: 'Afternoon', title: 'Semi-Finals' },
-          { phase: 'Evening', title: 'Grand Final Debate' },
+          { phase: 'Single Session', title: 'One Continuous Session' },
         ],
+        winnerPrize: 'To be announced',
+        runnerUpPrize: 'To be announced',
+        bestSpeakerAward: 'To be announced',
         rules: [
           'Structure & Side Allocation: Two sides, Government (supports motion) and Opposition (challenges motion), speaking in alternating order in one continuous session. Sides are assigned via a transparent random draw by Event Leads one day before the competition; no side changes without exceptional permission.',
           'Motion & Preparation: The debate motion is announced one day prior. Research, facts, statistics, and logical arguments are encouraged; fabricated statistics incur penalties.',
