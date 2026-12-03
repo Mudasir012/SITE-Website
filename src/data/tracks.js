@@ -305,7 +305,7 @@ export const competitionCategories = [
         fee: 'PKR 1,000 / team',
         name: 'Parliamentary Debates',
         image: photo(6950207),
-        teamSize: '1 – 2 members',
+        teamSize: '1 – 4 members',
         roles: ['Speaker', 'Rebuttalist'],
         description:
           'Articulate compelling arguments on technology, ethics, and society in structured parliamentary-style rounds judged on logic, delivery, rebuttal strength, and poise.',
