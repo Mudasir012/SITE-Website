@@ -139,6 +139,9 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
     { label: 'Team Size', value: item.teamSize, icon: Users },
     { label: 'Winner Prize', value: item.winnerPrize, icon: Trophy },
     { label: 'Runner-up Prize', value: item.runnerUpPrize, icon: Trophy },
+    ...(item.bestSpeakerAward
+      ? [{ label: 'Best Speaker Award', value: item.bestSpeakerAward, icon: Trophy }]
+      : []),
     { label: 'Venue', value: item.venue, icon: MapPin },
     { label: 'Timings', value: item.timings, icon: Clock },
     ...(formatTrackDate(item.startDate)
@@ -201,6 +204,12 @@ export default function EventDetailPage({ slug, onNavigate, mode = 'overview' })
                 <Users className="h-3.5 w-3.5 text-arcade-lime" aria-hidden="true" />
                 Team size: <strong className="text-arcade-bone">{item.teamSize}</strong>
               </span>
+              {item.language && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="text-arcade-lime" aria-hidden="true">🗣</span>
+                  Language: <strong className="text-arcade-bone">{item.language}</strong>
+                </span>
+              )}
             </div>
 
             {item.roles?.length > 0 && (
