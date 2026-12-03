@@ -1525,8 +1525,8 @@ export default function AmbassadorFinancePanel({ initialTeamId = null, onTeamsUp
                               <th className="py-2 pr-3">Event / Track</th>
                               <th className="py-2 px-2 text-right">Team</th>
                               <th className="py-2 px-2 text-right">Solo</th>
-                              <th className="py-2 px-2 text-right">Total Approved</th>
-                              <th className="py-2 px-2 text-right">Fee / Student</th>
+                              <th className="py-2 px-2 text-right">Billing Units</th>
+                              <th className="py-2 px-2 text-right">Fee / Entry</th>
                               <th className="py-2 pl-2 text-right">Subtotal</th>
                             </tr>
                           </thead>
