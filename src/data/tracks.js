@@ -222,7 +222,8 @@ export const competitionCategories = [
         rules: [
           'Theme: The assigned theme will be announced at the start of the competition. The reel must clearly reflect the given theme.',
           'Equipment & Editing: Teams must bring their own camera/phone, laptop, storage, and other required equipment. Any editing software may be used, and teams are responsible for having their required software and equipment ready.',
-          'Time Limit & Duration: Teams will have 5 hours to plan, shoot, edit, and submit their reel. The final reel must be 60 seconds or less.',
+          'Time Limit: Teams will have 5 hours to plan, shoot, edit, and submit their reel. There will be 2 rounds for this.',
+          'Duration: The final reel must be exactly 60 seconds or more.',
           'Format & Resolution: The reel must be vertical (9:16) and submitted in MP4 format using H.264 encoding. Minimum resolution is 1080 x 1920; 4K is permitted.',
           'Originality & Teamwork: All footage must be created by the participating team during the competition. Pre-recorded footage, templates, or previously created projects are not allowed. Only registered team members may participate in filming, editing, and production.',
           'Submission: The final file must be submitted before the announced deadline. Late submissions may be disqualified.',
