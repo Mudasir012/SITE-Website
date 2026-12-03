@@ -50,7 +50,7 @@ INSERT INTO public.track_fee_defaults (
   ('gta-6', 'GTA VI Showdown', 'stall', FALSE, NULL, 1, 1, 'PKR 500 / person'),
   ('baby-shark', 'Baby Shark', 'competition', TRUE, 1500, 2, 3, 'PKR 1,500 / team'),
   ('mafia-wars', 'Mafia Wars', 'competition', TRUE, 500, 1, 1, 'PKR 500 / player'),
-  ('english-debate', 'Parliamentary Debates', 'competition', TRUE, 1000, 1, 2, 'PKR 1,000 / team'),
+  ('english-debate', 'Parliamentary Debates', 'competition', TRUE, 1000, 1, 4, 'PKR 1,000 / team'),
   ('mind-over-matter', 'Mind over Matter', 'competition', TRUE, 1500, 2, 4, 'PKR 1,500 / team'),
   ('pubg', 'PUBG', 'competition', TRUE, 1500, 1, 4, 'PKR 1,500 / team'),
   ('tekken-8', 'Tekken 8', 'competition', TRUE, 1000, 1, 1, 'PKR 1,000 / player'),
