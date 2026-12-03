@@ -33,7 +33,7 @@ test('solo approval email uses real event data and the participant reference', (
 
   assert.match(html, /Ali Khan/);
   assert.match(html, /P-014/);
-  assert.match(html, /COMSATS University Islamabad, Abbottabad Campus/);
+  assert.ok(html.includes(citeEvent.venue), `expected the venue ${citeEvent.venue} in the email`);
   assert.match(html, /Saturday, December 12, 2026/);
   assert.match(html, /9:00 AM – 5:00 PM PKT/);
   assert.match(html, /https:\/\/dcs\.cuiatd\.edu\.pk\/cite\/tracks\/ai-ml/);
@@ -42,7 +42,7 @@ test('solo approval email uses real event data and the participant reference', (
   assert.doesNotMatch(html, /December 2026(?!,)/);
   assert.doesNotMatch(html, /TBA/);
 
-  assert.match(text, /Venue: COMSATS University Islamabad, Abbottabad Campus/);
+  assert.ok(text.includes(`Venue: ${citeEvent.venue}`), `expected the venue ${citeEvent.venue} in the text part`);
   assert.match(text, /Reference: P-014/);
 });
 
