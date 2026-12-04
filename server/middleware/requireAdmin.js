@@ -1,6 +1,11 @@
 import { logger } from '../logger.js';
 import { supabaseAdmin } from '../services/supabaseAdmin.js';
 
+// Roles that may use the backend admin API. Keeping this explicit means a
+// future scoped role (e.g. viewer/finance) cannot inherit full admin power by
+// merely existing in admin_profiles.
+const ALLOWED_ADMIN_ROLES = new Set(['admin', 'super_admin']);
+
 function unauthorized(res, message = 'Authentication required.') {
   return res.status(401).json({ error: message });
 }
@@ -36,6 +41,14 @@ export async function requireAdmin(req, res, next) {
 
     if (!profile) {
       return res.status(403).json({ error: 'This account is not an administrator.' });
+    }
+
+    if (!ALLOWED_ADMIN_ROLES.has(String(profile.role || '').toLowerCase())) {
+      logger.warn('Rejected admin request for unsupported role', {
+        role: profile.role,
+        adminId: profile.id,
+      });
+      return res.status(403).json({ error: 'This account does not have admin access.' });
     }
 
     req.admin = profile;

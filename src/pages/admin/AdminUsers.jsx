@@ -14,6 +14,8 @@ import ConfirmationModal from './ConfirmationModal';
 export default function AdminUsers({ currentAdmin }) {
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const [confirmModal, setConfirmModal] = useState({
     isOpen: false,
@@ -26,10 +28,12 @@ export default function AdminUsers({ currentAdmin }) {
   const loadAdmins = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const list = await adminService.getAdmins();
       setAdmins(list);
     } catch (err) {
       console.error('Error fetching admins from Supabase:', err);
+      setLoadError(err?.message || 'Could not load admin accounts. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -41,7 +45,7 @@ export default function AdminUsers({ currentAdmin }) {
 
   const handleRemoveAdmin = (adminId, email) => {
     if (email === currentAdmin?.email) {
-      alert('You cannot revoke your own admin account.');
+      setNotice('You cannot revoke your own admin account.');
       return;
     }
 
@@ -62,6 +66,37 @@ export default function AdminUsers({ currentAdmin }) {
 
   return (
     <div className="space-y-6">
+      {notice && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800"
+        >
+          <span>{notice}</span>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            className="rounded p-0.5 opacity-60 hover:opacity-100"
+            aria-label="Dismiss notice"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800"
+        >
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={loadAdmins}
+            className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 font-bold text-rose-700 hover:bg-rose-100"
+          >
+            Try again
+          </button>
+        </div>
+      )}
       {/* Header */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
         <h2 className="text-xl font-bold text-slate-900 tracking-tight flex flex-wrap items-center gap-2">

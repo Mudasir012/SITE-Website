@@ -85,8 +85,6 @@ export default function AdminReports() {
     try {
       setLoading(true);
       setError('');
-      // Admin-only, but keep it non-fatal so the page still renders.
-      adminService.getCurrentAdmin().catch(() => null);
       const snapshot = await loadReportData(filters);
       setData(snapshot);
     } catch (err) {

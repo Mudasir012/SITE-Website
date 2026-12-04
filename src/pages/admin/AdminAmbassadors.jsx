@@ -73,6 +73,8 @@ function StatusBadge({ ambassador }) {
 export default function AdminAmbassadors() {
   const [ambassadors, setAmbassadors] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [copiedCode, setCopiedCode] = useState('');
@@ -94,14 +96,23 @@ export default function AdminAmbassadors() {
   const loadAmbassadors = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const list = await adminService.getAmbassadors({ search, status: statusFilter });
       setAmbassadors(list);
     } catch (err) {
       console.error('Error fetching ambassadors from Supabase:', err);
+      setLoadError(err?.message || 'Could not load ambassadors. Please try again.');
     } finally {
       setLoading(false);
     }
   };
+
+  // Debounce typing so the expensive ambassador + referral recount does not run
+  // on every keystroke.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   useEffect(() => {
     loadAmbassadors();
@@ -425,8 +436,8 @@ export default function AdminAmbassadors() {
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
           <input
             type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search by name, email, university, CNIC or referral code..."
             className="w-full bg-white border border-slate-200 rounded-xl py-2 pl-9 pr-3 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 shadow-sm"
           />
@@ -466,6 +477,19 @@ export default function AdminAmbassadors() {
                   <td colSpan={6} className="py-12 text-center text-slate-400">
                     <RefreshCw className="w-4 h-4 animate-spin text-slate-500 inline mr-2" />
                     Loading ambassadors…
+                  </td>
+                </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center">
+                    <p className="text-sm font-semibold text-rose-700">{loadError}</p>
+                    <button
+                      type="button"
+                      onClick={loadAmbassadors}
+                      className="mt-3 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                    >
+                      Try again
+                    </button>
                   </td>
                 </tr>
               ) : ambassadors.length === 0 ? (

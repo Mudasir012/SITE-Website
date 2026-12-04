@@ -189,12 +189,22 @@ function writeCachedRegistrationOpen(open) {
  * two values on every page, so starting it once at boot means an event page
  * opened a moment later finds the answer already waiting instead of paying a
  * cold round trip after its button renders.
+ *
+ * The snapshot expires after a short TTL (and a failed load is never cached) so
+ * an admin who flips a track or the registration switch does not leave the tab
+ * serving stale state for the rest of the session.
  */
+const PUBLIC_SNAPSHOT_TTL_MS = 60 * 1000;
 let publicSnapshot = null;
+let publicSnapshotAt = 0;
+let publicSnapshotRequest = null;
 
 function loadPublicSnapshot() {
-  if (!publicSnapshot) {
-    publicSnapshot = (async () => {
+  const fresh = publicSnapshot && Date.now() - publicSnapshotAt < PUBLIC_SNAPSHOT_TTL_MS;
+  if (fresh) return Promise.resolve(publicSnapshot);
+
+  if (!publicSnapshotRequest) {
+    publicSnapshotRequest = (async () => {
       // Imported lazily so the public site does not pull the Supabase client
       // into the initial bundle just to read track overrides.
       const { publicService } = await import('./supabase.js');
@@ -203,13 +213,24 @@ function loadPublicSnapshot() {
         publicService.getSettings().catch(() => null),
       ]);
       return { overrides, settings };
-    })().catch(() => {
-      // A failed load must not be cached forever; let the next call retry.
-      publicSnapshot = null;
-      return { overrides: [], settings: null };
-    });
+    })()
+      .then((snapshot) => {
+        publicSnapshot = snapshot;
+        publicSnapshotAt = Date.now();
+        return snapshot;
+      })
+      .catch(() => {
+        // A failed load must not be cached; let the next call retry.
+        publicSnapshot = null;
+        publicSnapshotAt = 0;
+        return { overrides: [], settings: null };
+      })
+      .finally(() => {
+        publicSnapshotRequest = null;
+      });
   }
-  return publicSnapshot;
+
+  return publicSnapshotRequest;
 }
 
 /** Start the shared request as early as possible; safe to call repeatedly. */
@@ -226,7 +247,8 @@ export function prefetchPublicData() {
  * page needs one round trip rather than two sequential ones.
  */
 export function useTracks() {
-  const cachedOpen = readCachedRegistrationOpen();
+  // Read once per mount instead of on every render.
+  const [cachedOpen] = useState(() => readCachedRegistrationOpen());
   const [bySlug, setBySlug] = useState(() =>
     new Map(mergeTracks().map((track) => [track.slug, track]))
   );

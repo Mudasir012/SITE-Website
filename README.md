@@ -59,27 +59,48 @@ Run these files once in the Supabase SQL Editor, in this order:
    pages, and `admin_track_stats()` for per-track registration counts. It also
    re-creates `register_for_event(...)` so a track the admin closes rejects new
    registrations.
-8. `supabase/teams-registration.sql` — turns `teams` into a first-class record
+8. `supabase/track-kind.sql` — adds the `kind` column (`competition` vs `stall`)
+   so informational stalls never look like competitions with closed
+   registration.
+9. `supabase/teams-registration.sql` — turns `teams` into a first-class record
    keyed by `event_slug`, adds `list_public_institutions()` (institutions come
    only from approved ambassadors) and `register_team_for_event(jsonb)`, which
    creates the team, the lead, and every member registration in one transaction.
    It also adds the institution parameter to `register_for_event(...)`.
-9. `supabase/teams-review.sql` — adds `get_ambassador_teams()` and
-   `ambassador_review_team(uuid, text)` so an ambassador can approve or reject a
-   whole team, and extends `get_ambassador_referrals()` with team context.
-10. `supabase/microsoft-graph-token-store.sql` — adds the backend-only encrypted
-    refresh-token row used by the delegated Microsoft Graph mail provider.
-11. `supabase/track-schedule.sql` — fills `start_date`, `end_date`, and `venue`
+10. `supabase/teams-review.sql` — adds `get_ambassador_teams()` and
+    `ambassador_review_team(uuid, text)` so an ambassador can approve or reject a
+    whole team, and extends `get_ambassador_referrals()` with team context.
+11. `supabase/teams-reference.sql` — removes the user-entered team name and makes
+    every team consistently addressable by a system reference.
+12. `supabase/two-stage-approval.sql` — splits approval into the ambassador
+    `endorsed` stage and the admin `approved` stage so only an admin decision
+    counts toward capacity or sends the confirmation email.
+13. `supabase/human-references.sql` — **canonical** `register_for_event(...)`
+    (8 args, returns the `P-xxx` reference) and `register_team_for_event(...)`
+    (returns `T-xxx`), plus sequential human-readable references for existing
+    rows. Run this after `two-stage-approval.sql`.
+14. `supabase/track-schedule.sql` — fills `start_date`, `end_date`, and `venue`
     for every track so confirmation emails quote real details instead of
     placeholder text. Safe to re-run; admin edits are never overwritten.
-12. `supabase/admin-registrations.sql` — moves the admin Registrations list,
+15. `supabase/microsoft-graph-token-store.sql` — adds the backend-only encrypted
+    refresh-token row used by the delegated Microsoft Graph mail provider.
+16. `supabase/harden-admin.sql` — hardened RLS plus the `is_admin()` helper the
+    admin RPCs depend on.
+17. `supabase/admin-registrations.sql` — moves the admin Registrations list,
     institution/entry filters, counts and pagination into Postgres, and adds
-    atomic review RPCs for single entries, teams and bulk actions. It relies on
-    `public.is_admin()` from `supabase/harden-admin.sql`, which is already
-    present in projects that use the admin portal.
+    atomic review RPCs for single entries, teams and bulk actions.
+
+> `human-references.sql` is the source of truth for the public registration
+> functions. The older `registration-form.sql`, `event-tracks.sql`,
+> `teams-registration.sql` and `ambassador-required.sql` define intermediate
+> versions; running them out of order can leave duplicate overloads. If a fresh
+> project is being set up, prefer `supabase/schema.sql`, which now contains the
+> canonical definitions.
 
 The anon key still cannot read or write the registration tables directly. Fresh
-projects can run `supabase/schema.sql` instead, which includes all of the above.
+projects can run `supabase/schema.sql` instead, which contains the canonical
+registration, team, admin and ambassador RPCs plus the tables and indexes they
+depend on.
 
 Confirmation emails are rendered by `server/templates/participantApprovalEmail.js`
 from the registration, team, and track rows. Preview them without sending:

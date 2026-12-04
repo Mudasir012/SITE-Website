@@ -62,9 +62,6 @@ ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS referral_code TEXT;
 ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS university TEXT;
 ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS leader_registration_id UUID;
 ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS member_count INTEGER NOT NULL DEFAULT 1;
-ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS ambassador_reviewed_by UUID
-    REFERENCES public.ambassadors(id) ON DELETE SET NULL;
-ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS ambassador_reviewed_at TIMESTAMPTZ;
 ALTER TABLE public.teams ALTER COLUMN event_id DROP NOT NULL;
 
 -- 5. Registrations Table
@@ -113,6 +110,11 @@ CREATE TABLE IF NOT EXISTS public.ambassadors (
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Team review columns live here because they reference the ambassadors table.
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS ambassador_reviewed_by UUID
+    REFERENCES public.ambassadors(id) ON DELETE SET NULL;
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS ambassador_reviewed_at TIMESTAMPTZ;
 
 -- 7. Announcements / Email Log Table
 CREATE TABLE IF NOT EXISTS public.announcements (
@@ -346,9 +348,10 @@ CREATE OR REPLACE FUNCTION public.register_for_event(
   p_cnic TEXT,
   p_referral_code TEXT,
   p_event_slug TEXT,
-  p_event_name TEXT
+  p_event_name TEXT,
+  p_university TEXT DEFAULT NULL
 )
-RETURNS UUID
+RETURNS TEXT
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   v_name  TEXT := btrim(coalesce(p_full_name, ''));
@@ -358,10 +361,11 @@ DECLARE
   v_code  TEXT := nullif(upper(btrim(coalesce(p_referral_code, ''))), '');
   v_slug  TEXT := nullif(btrim(coalesce(p_event_slug, '')), '');
   v_event TEXT := nullif(btrim(coalesce(p_event_name, '')), '');
+  v_uni   TEXT := nullif(btrim(coalesce(p_university, '')), '');
   v_capacity INTEGER;
   v_taken INTEGER;
   v_status TEXT := 'pending';
-  v_id    UUID;
+  v_ref   TEXT;
 BEGIN
   IF length(v_name) < 3 THEN
     RAISE EXCEPTION 'Please enter your full name.' USING ERRCODE = '22023';
@@ -387,6 +391,18 @@ BEGIN
     RAISE EXCEPTION 'Event information is missing.' USING ERRCODE = '22023';
   END IF;
 
+  IF v_uni IS NULL THEN
+    RAISE EXCEPTION 'Please select your institution.' USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.ambassadors a
+    WHERE a.status = 'approved' AND a.deleted_at IS NULL
+      AND lower(btrim(a.university)) = lower(v_uni)
+  ) THEN
+    RAISE EXCEPTION 'Please select an institution from the list.' USING ERRCODE = '22023';
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM public.event_tracks t
     WHERE t.slug = v_slug AND t.deleted_at IS NULL AND t.registration_open = FALSE
@@ -394,11 +410,16 @@ BEGIN
     RAISE EXCEPTION 'Registration for this event is closed.' USING ERRCODE = '22023';
   END IF;
 
-  IF v_code IS NOT NULL AND NOT EXISTS (
+  -- An ambassador is mandatory: every entry must be reviewable by a person.
+  IF v_code IS NULL THEN
+    RAISE EXCEPTION 'Please select your ambassador.' USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
     SELECT 1 FROM public.ambassadors
     WHERE upper(referral_code) = v_code AND status = 'approved' AND deleted_at IS NULL
   ) THEN
-    v_code := NULL;
+    RAISE EXCEPTION 'That ambassador is not available. Please pick another.' USING ERRCODE = '22023';
   END IF;
 
   IF EXISTS (
@@ -428,17 +449,186 @@ BEGIN
     full_name, user_email, phone, cnic, university, roll_number,
     event_slug, event_name, referral_code, status
   ) VALUES (
-    v_name, v_email, v_phone, v_cnic, NULL, NULL,
+    v_name, v_email, v_phone, v_cnic, v_uni, NULL,
     v_slug, left(v_event, 160), v_code, v_status
   )
-  RETURNING id INTO v_id;
+  RETURNING registrations.reference INTO v_ref;
 
-  RETURN v_id;
+  RETURN v_ref;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.register_for_event(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) FROM public;
-GRANT EXECUTE ON FUNCTION public.register_for_event(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.register_for_event(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) FROM public;
+GRANT EXECUTE ON FUNCTION public.register_for_event(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+
+-- Team registration: one team row + lead + members as registrations. Returns the
+-- human-readable team reference the public success screen displays.
+CREATE OR REPLACE FUNCTION public.register_team_for_event(p_payload JSONB)
+RETURNS TABLE (team_id UUID, lead_registration_id UUID, reference TEXT)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_slug   TEXT := nullif(btrim(coalesce(p_payload->>'event_slug', '')), '');
+  v_event  TEXT := nullif(btrim(coalesce(p_payload->>'event_name', '')), '');
+  v_code   TEXT := nullif(upper(btrim(coalesce(p_payload->>'referral_code', ''))), '');
+  v_uni    TEXT := nullif(btrim(coalesce(p_payload->>'university', '')), '');
+  v_lead   JSONB := p_payload->'lead';
+  v_members JSONB := coalesce(p_payload->'members', '[]'::jsonb);
+  v_max    INTEGER;
+  v_min    INTEGER;
+  v_capacity INTEGER;
+  v_taken  INTEGER;
+  v_status TEXT := 'pending';
+  v_count  INTEGER;
+  v_team_id UUID;
+  v_team_ref TEXT;
+  v_lead_id UUID;
+  v_member JSONB;
+  v_email  TEXT;
+  v_phone  TEXT;
+  v_cnic   TEXT;
+BEGIN
+  IF v_slug IS NULL OR v_event IS NULL THEN
+    RAISE EXCEPTION 'Event information is missing.' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_lead IS NULL OR jsonb_typeof(v_lead) <> 'object' THEN
+    RAISE EXCEPTION 'Team lead details are required.' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_uni IS NULL THEN
+    RAISE EXCEPTION 'Please select your institution.' USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.ambassadors a
+    WHERE a.status = 'approved' AND a.deleted_at IS NULL
+      AND lower(btrim(a.university)) = lower(v_uni)
+  ) THEN
+    RAISE EXCEPTION 'Please select an institution from the list.' USING ERRCODE = '22023';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.event_tracks t
+    WHERE t.slug = v_slug AND t.deleted_at IS NULL AND t.registration_open = FALSE
+  ) THEN
+    RAISE EXCEPTION 'Registration for this event is closed.' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT t.min_team_size, t.max_team_size, t.capacity
+  INTO v_min, v_max, v_capacity
+  FROM public.event_tracks t
+  WHERE t.slug = v_slug AND t.deleted_at IS NULL;
+
+  v_count := jsonb_array_length(v_members) + 1;
+
+  IF v_max IS NOT NULL AND v_count > v_max THEN
+    RAISE EXCEPTION 'This event allows at most % team members.', v_max USING ERRCODE = '22023';
+  END IF;
+
+  IF v_min IS NOT NULL AND v_count < v_min THEN
+    RAISE EXCEPTION 'This event requires at least % team members.', v_min USING ERRCODE = '22023';
+  END IF;
+
+  -- Validate the lead before creating anything.
+  v_email := lower(btrim(coalesce(v_lead->>'email', '')));
+  v_phone := regexp_replace(coalesce(v_lead->>'phone', ''), '\D', '', 'g');
+  v_cnic  := regexp_replace(coalesce(v_lead->>'cnic', ''), '\D', '', 'g');
+
+  IF length(btrim(coalesce(v_lead->>'full_name', ''))) < 3 THEN
+    RAISE EXCEPTION 'Enter the team lead''s full name.' USING ERRCODE = '22023';
+  END IF;
+  IF v_email !~ '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' THEN
+    RAISE EXCEPTION 'Enter a valid email address for the team lead.' USING ERRCODE = '22023';
+  END IF;
+  IF length(v_phone) = 12 AND v_phone LIKE '92%' THEN
+    v_phone := '0' || right(v_phone, 10);
+  END IF;
+  IF v_phone !~ '^03[0-9]{9}$' THEN
+    RAISE EXCEPTION 'Enter a valid mobile number for the team lead.' USING ERRCODE = '22023';
+  END IF;
+  IF length(v_cnic) <> 13 THEN
+    RAISE EXCEPTION 'Enter a valid 13-digit CNIC for the team lead.' USING ERRCODE = '22023';
+  END IF;
+
+  -- An ambassador is mandatory for teams as well.
+  IF v_code IS NULL THEN
+    RAISE EXCEPTION 'Please select your ambassador.' USING ERRCODE = '22023';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.ambassadors
+    WHERE upper(referral_code) = v_code AND status = 'approved' AND deleted_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'That ambassador is not available. Please pick another.' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_capacity IS NOT NULL THEN
+    SELECT count(*) INTO v_taken
+    FROM public.registrations r
+    WHERE r.event_slug = v_slug AND r.status = 'approved' AND r.deleted_at IS NULL;
+
+    IF v_taken + v_count > v_capacity THEN
+      v_status := 'waitlisted';
+    END IF;
+  END IF;
+
+  INSERT INTO public.teams (
+    leader_email, event_slug, referral_code, university, member_count, status
+  ) VALUES (
+    v_email, v_slug, v_code, v_uni, v_count, v_status
+  )
+  RETURNING id, teams.reference INTO v_team_id, v_team_ref;
+
+  INSERT INTO public.registrations (
+    full_name, user_email, phone, cnic, university, roll_number,
+    event_slug, event_name, referral_code, status, team_id, is_leader
+  ) VALUES (
+    btrim(v_lead->>'full_name'), v_email, v_phone, v_cnic, v_uni, NULL,
+    v_slug, left(v_event, 160), v_code, v_status, v_team_id, TRUE
+  )
+  RETURNING id INTO v_lead_id;
+
+  UPDATE public.teams
+  SET leader_registration_id = v_lead_id
+  WHERE id = v_team_id;
+
+  FOR v_member IN SELECT * FROM jsonb_array_elements(v_members)
+  LOOP
+    v_email := lower(btrim(coalesce(v_member->>'email', '')));
+    v_phone := regexp_replace(coalesce(v_member->>'phone', ''), '\D', '', 'g');
+    v_cnic  := regexp_replace(coalesce(v_member->>'cnic', ''), '\D', '', 'g');
+
+    IF length(btrim(coalesce(v_member->>'full_name', ''))) < 3 THEN
+      RAISE EXCEPTION 'Enter a full name for every team member.' USING ERRCODE = '22023';
+    END IF;
+    IF v_email !~ '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$' THEN
+      RAISE EXCEPTION 'Enter a valid email for every team member.' USING ERRCODE = '22023';
+    END IF;
+    IF length(v_phone) = 12 AND v_phone LIKE '92%' THEN
+      v_phone := '0' || right(v_phone, 10);
+    END IF;
+    IF v_phone !~ '^03[0-9]{9}$' THEN
+      RAISE EXCEPTION 'Enter a valid mobile number for every team member.' USING ERRCODE = '22023';
+    END IF;
+    IF length(v_cnic) <> 13 THEN
+      RAISE EXCEPTION 'Enter a valid 13-digit CNIC for every team member.' USING ERRCODE = '22023';
+    END IF;
+
+    INSERT INTO public.registrations (
+      full_name, user_email, phone, cnic, university, roll_number,
+      event_slug, event_name, referral_code, status, team_id, is_leader
+    ) VALUES (
+      btrim(v_member->>'full_name'), v_email, v_phone, v_cnic, v_uni, NULL,
+      v_slug, left(v_event, 160), v_code, v_status, v_team_id, FALSE
+    );
+  END LOOP;
+
+  RETURN QUERY SELECT v_team_id, v_lead_id, v_team_ref;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.register_team_for_event(JSONB) FROM public;
+GRANT EXECUTE ON FUNCTION public.register_team_for_event(JSONB) TO anon, authenticated;
 
 -- Public read of the admin-controlled registration window.
 CREATE OR REPLACE FUNCTION public.get_public_settings()
@@ -973,9 +1163,9 @@ GRANT EXECUTE ON FUNCTION public.admin_track_stats() TO authenticated;
 
 -- Teams are identified by a stable short reference derived from the row id.
 CREATE OR REPLACE FUNCTION public.team_reference(p_id UUID)
-RETURNS TEXT LANGUAGE sql IMMUTABLE AS $
+RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
   SELECT 'TM-' || upper(substr(replace(p_id::text, '-', ''), 1, 8));
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.team_reference(UUID) FROM public;
 GRANT EXECUTE ON FUNCTION public.team_reference(UUID) TO anon, authenticated;
@@ -1754,5 +1944,136 @@ $$;
 
 revoke all on function public.admin_bulk_review_registrations(uuid[], text) from public;
 grant execute on function public.admin_bulk_review_registrations(uuid[], text) to authenticated;
+
+-- ── Admin endorsement queue count (see supabase/two-stage-approval.sql) ─────
+CREATE OR REPLACE FUNCTION public.admin_endorsed_count()
+RETURNS BIGINT
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Admin access required.' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN (
+    SELECT count(*)
+    FROM public.registrations r
+    WHERE r.deleted_at IS NULL
+      AND r.status = 'endorsed'
+      AND (r.team_id IS NULL OR r.is_leader = TRUE)
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_endorsed_count() FROM public;
+GRANT EXECUTE ON FUNCTION public.admin_endorsed_count() TO authenticated;
+
+-- ── Ambassador team review (see supabase/teams-review.sql) ─────────────────
+CREATE OR REPLACE FUNCTION public.ambassador_review_team(p_team_id UUID, p_decision TEXT)
+RETURNS TABLE (id UUID, status TEXT, ambassador_reviewed_at TIMESTAMPTZ)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_amb public.ambassadors%rowtype;
+  v_team public.teams%rowtype;
+  v_decision TEXT := lower(btrim(coalesce(p_decision, '')));
+  v_capacity INTEGER;
+  v_taken INTEGER;
+  v_size INTEGER;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Sign in to review teams.' USING ERRCODE = '42501';
+  END IF;
+
+  IF v_decision NOT IN ('approved', 'rejected') THEN
+    RAISE EXCEPTION 'Review decision must be approved or rejected.' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT a.* INTO v_amb
+  FROM public.ambassadors a
+  WHERE a.user_id = auth.uid() AND a.status = 'approved' AND a.deleted_at IS NULL
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No approved ambassador profile is linked to this account.' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT t.* INTO v_team
+  FROM public.teams t
+  WHERE t.id = p_team_id
+    AND t.deleted_at IS NULL
+    AND upper(t.referral_code) = upper(v_amb.referral_code)
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'That team is not linked to your referral code.' USING ERRCODE = '42501';
+  END IF;
+
+  IF v_team.status NOT IN ('pending') THEN
+    RAISE EXCEPTION 'This team has already been reviewed.' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT count(*) INTO v_size
+  FROM public.registrations r
+  WHERE r.team_id = v_team.id AND r.deleted_at IS NULL;
+
+  -- Team approval must respect the track capacity.
+  IF v_decision = 'approved' THEN
+    SELECT t.capacity INTO v_capacity
+    FROM public.event_tracks t
+    WHERE t.slug = v_team.event_slug AND t.deleted_at IS NULL;
+
+    IF v_capacity IS NOT NULL THEN
+      SELECT count(*) INTO v_taken
+      FROM public.registrations r
+      WHERE r.event_slug = v_team.event_slug
+        AND r.status = 'approved'
+        AND r.deleted_at IS NULL;
+
+      IF v_taken + v_size > v_capacity THEN
+        v_decision := 'waitlisted';
+      END IF;
+    END IF;
+  END IF;
+
+  UPDATE public.teams t
+  SET status = v_decision,
+      ambassador_reviewed_by = v_amb.id,
+      ambassador_reviewed_at = now(),
+      updated_at = now()
+  WHERE t.id = v_team.id;
+
+  UPDATE public.registrations r
+  SET status = v_decision,
+      ambassador_reviewed_by = v_amb.id,
+      ambassador_reviewed_at = now(),
+      updated_at = now()
+  WHERE r.team_id = v_team.id
+    AND r.deleted_at IS NULL
+    AND r.status = 'pending';
+
+  INSERT INTO public.audit_logs (actor_email, action, entity_type, entity_id, details)
+  VALUES (
+    v_amb.email,
+    'AMBASSADOR_REVIEW_TEAM',
+    'team',
+    v_team.id::text,
+    jsonb_build_object(
+      'decision', v_decision,
+      'team', v_team.name,
+      'event', v_team.event_slug,
+      'members', v_size,
+      'ambassador', v_amb.full_name,
+      'ambassador_code', v_amb.referral_code
+    )
+  );
+
+  RETURN QUERY
+  SELECT t.id, t.status, t.ambassador_reviewed_at
+  FROM public.teams t
+  WHERE t.id = v_team.id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.ambassador_review_team(UUID, TEXT) FROM public;
+GRANT EXECUTE ON FUNCTION public.ambassador_review_team(UUID, TEXT) TO authenticated;
 
 notify pgrst, 'reload schema';

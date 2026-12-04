@@ -626,7 +626,12 @@ export const adminService = {
   async getEndorsedCount() {
     if (!supabase) return 0;
     const { data, error } = await supabase.rpc('admin_endorsed_count');
-    if (error) return 0;
+    if (error) {
+      // A missing RPC (older schema) must not break the dashboard, but silence
+      // would hide a real deployment drift.
+      console.warn('Could not load the endorsed queue count:', error.message);
+      return 0;
+    }
     return Number(data) || 0;
   },
 
@@ -1233,6 +1238,7 @@ export const adminService = {
     let query = supabase.from('registrations').select('user_email').is('deleted_at', null);
 
     if (targetGroup === 'approved') query = query.eq('status', 'approved');
+    else if (targetGroup === 'endorsed') query = query.eq('status', 'endorsed');
     else if (targetGroup === 'pending') query = query.eq('status', 'pending');
     else if (targetGroup === 'waitlisted') query = query.eq('status', 'waitlisted');
     else if (targetGroup === 'leaders') query = query.eq('is_leader', true);

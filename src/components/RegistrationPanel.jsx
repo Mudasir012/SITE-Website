@@ -44,6 +44,8 @@ const formatPhone = (value) => {
   return `${digits.slice(0, 4)}-${digits.slice(4)}`;
 };
 
+const digitsOnly = (value) => String(value || '').replace(/\D/g, '');
+
 const validatePerson = (person, label) => {
   const errors = {};
   const name = String(person.fullName || '').trim();
@@ -276,14 +278,14 @@ export default function RegistrationPanel({ event, onBack }) {
           lead: {
             fullName: form.fullName.trim(),
             email: form.email.trim(),
-            phone: form.phone,
-            cnic: form.cnic,
+            phone: digitsOnly(form.phone),
+            cnic: digitsOnly(form.cnic),
           },
           members: members.map((member) => ({
             fullName: member.fullName.trim(),
             email: member.email.trim(),
-            phone: member.phone,
-            cnic: member.cnic,
+            phone: digitsOnly(member.phone),
+            cnic: digitsOnly(member.cnic),
           })),
         });
         setReference(result?.reference || result?.team_id || '');
@@ -291,8 +293,8 @@ export default function RegistrationPanel({ event, onBack }) {
         const id = await publicService.registerForEvent({
           fullName: form.fullName.trim(),
           email: form.email.trim(),
-          phone: form.phone,
-          cnic: form.cnic,
+          phone: digitsOnly(form.phone),
+          cnic: digitsOnly(form.cnic),
           university: form.university.trim(),
           referralCode: form.referralCode || null,
           eventSlug: event.slug,
@@ -339,7 +341,7 @@ export default function RegistrationPanel({ event, onBack }) {
         title={isTeam ? displayReference || form.fullName : form.fullName}
         subtitle={
           isTeam
-            ? `Your team entry is registered for ${event?.name}. Keep the reference above ? every member is listed below.`
+            ? `Your team entry is registered for ${event?.name}. Keep the reference above — every member is listed below.`
             : `You are on the list for ${event?.name}.`
         }
       >

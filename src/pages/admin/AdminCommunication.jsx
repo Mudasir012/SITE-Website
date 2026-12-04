@@ -55,7 +55,12 @@ export default function AdminCommunication() {
 
   useEffect(() => {
     loadInitial();
-    getEmailStatus().then((status) => setEmailConfigured(Boolean(status.configured)));
+    getEmailStatus()
+      .then((status) => setEmailConfigured(Boolean(status?.configured)))
+      .catch((err) => {
+        console.warn('Could not read email delivery status:', err);
+        setEmailConfigured(false);
+      });
   }, []);
 
   const updateCount = async (group, evId) => {

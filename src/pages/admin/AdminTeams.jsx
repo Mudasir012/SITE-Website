@@ -21,6 +21,8 @@ import ConfirmationModal from './ConfirmationModal';
 export default function AdminTeams() {
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
@@ -37,6 +39,7 @@ export default function AdminTeams() {
   const loadData = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const teamList = await adminService.getTeams({
         search,
         status: statusFilter,
@@ -49,10 +52,17 @@ export default function AdminTeams() {
       }
     } catch (err) {
       console.error('Error fetching teams from Supabase:', err);
+      setLoadError(err?.message || 'Could not load teams. Please try again.');
     } finally {
       setLoading(false);
     }
   };
+
+  // Debounce typing so one keystroke does not trigger a full team + roster reload.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   useEffect(() => {
     loadData();
@@ -325,8 +335,8 @@ export default function AdminTeams() {
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
             <input
               type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search team name or leader email..."
               className="w-full bg-white border border-slate-200 rounded-xl py-2 pl-9 pr-3 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 shadow-sm transition-all"
             />
@@ -355,6 +365,17 @@ export default function AdminTeams() {
           <div className="col-span-full py-12 text-center text-slate-400">
             <RefreshCw className="w-5 h-5 animate-spin text-slate-500 mx-auto mb-2" />
             <span>Loading teams…</span>
+          </div>
+        ) : loadError ? (
+          <div className="col-span-full rounded-2xl border border-rose-200 bg-rose-50 px-5 py-8 text-center text-rose-700">
+            <p className="text-sm font-semibold">{loadError}</p>
+            <button
+              type="button"
+              onClick={loadData}
+              className="mt-3 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+            >
+              Try again
+            </button>
           </div>
         ) : teams.length === 0 ? (
           <div className="col-span-full py-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200 shadow-sm">

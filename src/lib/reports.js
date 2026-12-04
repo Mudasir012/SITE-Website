@@ -52,6 +52,14 @@ export async function loadReportData(filters = {}) {
   );
   const trackBySlug = new Map(tracks.map((t) => [t.slug, t]));
 
+  // Count real members per team so a missing/stale `teams.member_count` can never
+  // make a multi-person team report as a solo entry.
+  const teamSizes = new Map();
+  registrations.forEach((r) => {
+    if (!r.team_id) return;
+    teamSizes.set(r.team_id, (teamSizes.get(r.team_id) || 0) + 1);
+  });
+
   const enriched = registrations.map((r) => {
     const team = r.team_id ? teamsById.get(r.team_id) : null;
     const ambassador = ambassadorsByCode.get(String(r.referral_code || '').toUpperCase()) || null;
@@ -66,7 +74,9 @@ export async function loadReportData(filters = {}) {
       ambassadorUniversity: ambassador?.university || '',
       trackTitle: track?.title || r.event_name || r.event_slug || 'Unknown event',
       isTeamEntry: Boolean(r.team_id),
-      teamSize: team?.member_count ? num(team.member_count) : r.team_id ? 1 : 1,
+      teamSize: r.team_id
+        ? teamSizes.get(r.team_id) || num(team?.member_count) || 1
+        : 1,
     };
   });
 
