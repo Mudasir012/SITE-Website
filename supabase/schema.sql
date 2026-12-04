@@ -88,6 +88,9 @@ CREATE TABLE IF NOT EXISTS public.registrations (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Auto Show vehicle payload (see supabase/auto-show.sql).
+ALTER TABLE public.registrations ADD COLUMN IF NOT EXISTS vehicle_details JSONB;
+
 -- 6. Campus Ambassadors Table
 CREATE TABLE IF NOT EXISTS public.ambassadors (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -349,7 +352,8 @@ CREATE OR REPLACE FUNCTION public.register_for_event(
   p_referral_code TEXT,
   p_event_slug TEXT,
   p_event_name TEXT,
-  p_university TEXT DEFAULT NULL
+  p_university TEXT DEFAULT NULL,
+  p_vehicle_details JSONB DEFAULT NULL
 )
 RETURNS TEXT
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
@@ -362,6 +366,10 @@ DECLARE
   v_slug  TEXT := nullif(btrim(coalesce(p_event_slug, '')), '');
   v_event TEXT := nullif(btrim(coalesce(p_event_name, '')), '');
   v_uni   TEXT := nullif(btrim(coalesce(p_university, '')), '');
+  v_vehicle JSONB := CASE
+    WHEN jsonb_typeof(p_vehicle_details) = 'object' THEN p_vehicle_details
+    ELSE NULL
+  END;
   v_capacity INTEGER;
   v_taken INTEGER;
   v_status TEXT := 'pending';
@@ -422,6 +430,18 @@ BEGIN
     RAISE EXCEPTION 'That ambassador is not available. Please pick another.' USING ERRCODE = '22023';
   END IF;
 
+  -- The Auto Show requires a vehicle; any supplied vehicle must be complete.
+  IF v_slug = 'auto-show' AND v_vehicle IS NULL THEN
+    RAISE EXCEPTION 'Enter your vehicle details to register for the Auto Show.' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_vehicle IS NOT NULL THEN
+    IF btrim(coalesce(v_vehicle->>'model', '')) = ''
+       OR btrim(coalesce(v_vehicle->>'registrationNumber', '')) = '' THEN
+      RAISE EXCEPTION 'Enter the vehicle model and registration number.' USING ERRCODE = '22023';
+    END IF;
+  END IF;
+
   IF EXISTS (
     SELECT 1 FROM public.registrations
     WHERE lower(user_email) = v_email AND event_slug = v_slug AND deleted_at IS NULL
@@ -447,10 +467,10 @@ BEGIN
 
   INSERT INTO public.registrations (
     full_name, user_email, phone, cnic, university, roll_number,
-    event_slug, event_name, referral_code, status
+    event_slug, event_name, referral_code, status, vehicle_details
   ) VALUES (
     v_name, v_email, v_phone, v_cnic, v_uni, NULL,
-    v_slug, left(v_event, 160), v_code, v_status
+    v_slug, left(v_event, 160), v_code, v_status, v_vehicle
   )
   RETURNING registrations.reference INTO v_ref;
 
@@ -458,8 +478,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.register_for_event(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) FROM public;
-GRANT EXECUTE ON FUNCTION public.register_for_event(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.register_for_event(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, JSONB) FROM public;
+GRANT EXECUTE ON FUNCTION public.register_for_event(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, JSONB) TO anon, authenticated;
 
 -- Team registration: one team row + lead + members as registrations. Returns the
 -- human-readable team reference the public success screen displays.
@@ -1072,6 +1092,7 @@ CREATE TABLE IF NOT EXISTS public.event_tracks (
   eligibility TEXT,
   rules TEXT,
   registration_open BOOLEAN NOT NULL DEFAULT TRUE,
+  kind TEXT NOT NULL DEFAULT 'competition',
   deleted_at TIMESTAMPTZ DEFAULT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -1108,7 +1129,8 @@ RETURNS TABLE (
   format TEXT,
   eligibility TEXT,
   rules TEXT,
-  registration_open BOOLEAN
+  registration_open BOOLEAN,
+  kind TEXT
 )
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT
@@ -1117,7 +1139,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     t.capacity, t.min_team_size, t.max_team_size, t.team_size,
     t.fee, t.prize, t.winner_prize, t.runner_up_prize,
     t.timings, t.duration, t.format, t.eligibility, t.rules,
-    t.registration_open
+    t.registration_open, t.kind
   FROM public.event_tracks t
   WHERE t.deleted_at IS NULL
   ORDER BY t.slug;

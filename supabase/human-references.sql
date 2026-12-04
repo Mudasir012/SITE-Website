@@ -18,6 +18,7 @@ create sequence if not exists public.registrations_reference_seq;
 -- ── 2. Columns ─────────────────────────────────────────────────────────────
 alter table public.teams add column if not exists reference text;
 alter table public.registrations add column if not exists reference text;
+alter table public.registrations add column if not exists vehicle_details jsonb;
 
 create unique index if not exists idx_teams_reference
   on public.teams(reference) where reference is not null;
@@ -88,6 +89,7 @@ grant execute on function public.team_reference(uuid) to anon, authenticated;
 -- Return type changes uuid → text, so the function is replaced rather than
 -- patched in place.
 drop function if exists public.register_for_event(text, text, text, text, text, text, text, text);
+drop function if exists public.register_for_event(text, text, text, text, text, text, text, text, jsonb);
 
 create function public.register_for_event(
   p_full_name text,
@@ -97,7 +99,8 @@ create function public.register_for_event(
   p_referral_code text,
   p_event_slug text,
   p_event_name text,
-  p_university text default null
+  p_university text default null,
+  p_vehicle_details jsonb default null
 )
 returns text
 language plpgsql
@@ -113,6 +116,10 @@ declare
   v_slug  text := nullif(btrim(coalesce(p_event_slug, '')), '');
   v_event text := nullif(btrim(coalesce(p_event_name, '')), '');
   v_uni   text := nullif(btrim(coalesce(p_university, '')), '');
+  v_vehicle jsonb := case
+    when jsonb_typeof(p_vehicle_details) = 'object' then p_vehicle_details
+    else null
+  end;
   v_capacity integer;
   v_taken integer;
   v_status text := 'pending';
@@ -173,6 +180,18 @@ begin
     raise exception 'That ambassador is not available. Please pick another.' using errcode = '22023';
   end if;
 
+  -- The Auto Show requires a vehicle; any supplied vehicle must be complete.
+  if v_slug = 'auto-show' and v_vehicle is null then
+    raise exception 'Enter your vehicle details to register for the Auto Show.' using errcode = '22023';
+  end if;
+
+  if v_vehicle is not null then
+    if btrim(coalesce(v_vehicle->>'model', '')) = ''
+       or btrim(coalesce(v_vehicle->>'registrationNumber', '')) = '' then
+      raise exception 'Enter the vehicle model and registration number.' using errcode = '22023';
+    end if;
+  end if;
+
   if exists (
     select 1 from public.registrations
     where lower(user_email) = v_email and event_slug = v_slug and deleted_at is null
@@ -196,10 +215,10 @@ begin
 
   insert into public.registrations (
     full_name, user_email, phone, cnic, university, roll_number,
-    event_slug, event_name, referral_code, status
+    event_slug, event_name, referral_code, status, vehicle_details
   ) values (
     v_name, v_email, v_phone, v_cnic, v_uni, null,
-    v_slug, left(v_event, 160), v_code, v_status
+    v_slug, left(v_event, 160), v_code, v_status, v_vehicle
   )
   returning registrations.reference into v_ref;
 
@@ -207,8 +226,8 @@ begin
 end;
 $$;
 
-revoke all on function public.register_for_event(text, text, text, text, text, text, text, text) from public;
-grant execute on function public.register_for_event(text, text, text, text, text, text, text, text) to anon, authenticated;
+revoke all on function public.register_for_event(text, text, text, text, text, text, text, text, jsonb) from public;
+grant execute on function public.register_for_event(text, text, text, text, text, text, text, text, jsonb) to anon, authenticated;
 
 -- ── 7. Ambassador lists expose the readable references ─────────────────────
 drop function if exists public.get_ambassador_teams();

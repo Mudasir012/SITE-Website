@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Award,
   Building2,
+  Car,
   CheckCircle2,
   CreditCard,
   Loader2,
@@ -26,6 +27,14 @@ const EMPTY_FORM = {
   university: '',
   referralCode: '',
   ...EMPTY_PERSON,
+};
+const EMPTY_VEHICLE = {
+  model: '',
+  registrationNumber: '',
+  category: 'Car',
+  color: '',
+  year: '',
+  modifications: '',
 };
 
 const formatCnic = (value) => {
@@ -127,12 +136,14 @@ export default function RegistrationPanel({ event, onBack }) {
   const [ambassadors, setAmbassadors] = useState([]);
   const [institutions, setInstitutions] = useState([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
+  const [vehicle, setVehicle] = useState(EMPTY_VEHICLE);
 
   const isTrackA = event?.code === 'A';
   const accentText = isTrackA ? 'text-arcade-violet' : 'text-arcade-limeHot';
 
   const maxMembers = Number(event?.maxTeamSize) || 4;
   const minMembers = Number(event?.minTeamSize) || 1;
+  const isVehicleEntry = Boolean(event?.vehicleEntry) || event?.slug === 'auto-show';
   const isTeam = form.mode === 'team';
   const totalPeople = 1 + members.length;
 
@@ -201,6 +212,12 @@ export default function RegistrationPanel({ event, onBack }) {
     clearFieldError(key);
   };
 
+  const updateVehicle = (key) => (e) => {
+    setVehicle((prev) => ({ ...prev, [key]: e.target.value }));
+    if (key === 'model') clearFieldError('vehicleModel');
+    if (key === 'registrationNumber') clearFieldError('vehicleRegistration');
+  };
+
   const setMode = (mode) => {
     setForm((prev) => ({ ...prev, mode }));
     setErrors({});
@@ -228,6 +245,13 @@ export default function RegistrationPanel({ event, onBack }) {
 
     if (!form.university.trim()) nextErrors.university = 'Select your institution.';
     if (!form.referralCode) nextErrors.referralCode = 'Select your ambassador.';
+
+    if (isVehicleEntry) {
+      if (!vehicle.model.trim()) nextErrors.vehicleModel = 'Enter the vehicle model.';
+      if (!vehicle.registrationNumber.trim()) {
+        nextErrors.vehicleRegistration = 'Enter the vehicle registration number.';
+      }
+    }
 
     if (isTeam) {
       if (totalPeople < minMembers) {
@@ -299,6 +323,16 @@ export default function RegistrationPanel({ event, onBack }) {
           referralCode: form.referralCode || null,
           eventSlug: event.slug,
           eventName: event.name,
+          vehicleDetails: isVehicleEntry
+            ? {
+                model: vehicle.model.trim(),
+                registrationNumber: vehicle.registrationNumber.trim().toUpperCase(),
+                category: vehicle.category,
+                color: vehicle.color.trim(),
+                year: vehicle.year.trim(),
+                modifications: vehicle.modifications.trim(),
+              }
+            : null,
         });
         setReference(id || '');
       }
@@ -377,6 +411,12 @@ export default function RegistrationPanel({ event, onBack }) {
               <SummaryRow label="Members" value={`${totalPeople} of max ${maxMembers}`} />
             )}
             <SummaryRow label="Institution" value={form.university} />
+            {isVehicleEntry && (
+              <SummaryRow
+                label="Vehicle"
+                value={[vehicle.model, vehicle.registrationNumber].filter(Boolean).join(' · ')}
+              />
+            )}
             <SummaryRow label="Status" value="Pending review" />
             {selectedAmbassador && (
               <SummaryRow label="Ambassador" value={selectedAmbassador.full_name} />
@@ -593,6 +633,106 @@ export default function RegistrationPanel({ event, onBack }) {
               </Field>
             </div>
           </div>
+
+          {/* Vehicle details (Auto Show) */}
+          {isVehicleEntry && (
+            <div className="mt-6 border-t border-white/10 pt-5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-arcade-lime">
+                Vehicle details
+              </p>
+              <p className="mt-2 text-[11px] leading-relaxed text-arcade-mute">
+                One exhibitor, one vehicle. Cars and bikes are both welcome.
+              </p>
+
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <Field
+                  id="reg-vehicle-model"
+                  label="Vehicle model"
+                  icon={Car}
+                  required
+                  error={errors.vehicleModel}
+                >
+                  <input
+                    id="reg-vehicle-model"
+                    type="text"
+                    value={vehicle.model}
+                    onChange={updateVehicle('model')}
+                    placeholder="e.g. Toyota Supra MK4"
+                    aria-invalid={Boolean(errors.vehicleModel)}
+                    className={inputClass(Boolean(errors.vehicleModel))}
+                  />
+                </Field>
+
+                <Field
+                  id="reg-vehicle-registration"
+                  label="Registration number"
+                  required
+                  error={errors.vehicleRegistration}
+                >
+                  <input
+                    id="reg-vehicle-registration"
+                    type="text"
+                    value={vehicle.registrationNumber}
+                    onChange={updateVehicle('registrationNumber')}
+                    placeholder="e.g. ABC-1234"
+                    aria-invalid={Boolean(errors.vehicleRegistration)}
+                    className={`${inputClass(Boolean(errors.vehicleRegistration))} font-mono uppercase`}
+                  />
+                </Field>
+
+                <Field id="reg-vehicle-category" label="Vehicle type">
+                  <select
+                    id="reg-vehicle-category"
+                    value={vehicle.category}
+                    onChange={updateVehicle('category')}
+                    style={{ colorScheme: 'dark' }}
+                    className={inputClass(false)}
+                  >
+                    <option value="Car">Car</option>
+                    <option value="Bike">Bike</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </Field>
+
+                <Field id="reg-vehicle-color" label="Colour">
+                  <input
+                    id="reg-vehicle-color"
+                    type="text"
+                    value={vehicle.color}
+                    onChange={updateVehicle('color')}
+                    placeholder="e.g. Midnight blue"
+                    className={inputClass(false)}
+                  />
+                </Field>
+
+                <Field id="reg-vehicle-year" label="Model year">
+                  <input
+                    id="reg-vehicle-year"
+                    type="text"
+                    inputMode="numeric"
+                    value={vehicle.year}
+                    onChange={updateVehicle('year')}
+                    placeholder="e.g. 1998"
+                    maxLength={4}
+                    className={`${inputClass(false)} font-mono tabular-nums`}
+                  />
+                </Field>
+
+                <div className="sm:col-span-2">
+                  <Field id="reg-vehicle-modifications" label="Modifications / notable details">
+                    <textarea
+                      id="reg-vehicle-modifications"
+                      rows={3}
+                      value={vehicle.modifications}
+                      onChange={updateVehicle('modifications')}
+                      placeholder="Engine, exhaust, body kit, audio, awards…"
+                      className={inputClass(false)}
+                    />
+                  </Field>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Members */}
           {isTeam && (

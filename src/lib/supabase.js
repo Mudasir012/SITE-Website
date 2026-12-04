@@ -295,6 +295,7 @@ export const publicService = {
     eventSlug,
     eventName,
     university,
+    vehicleDetails,
   }) {
     if (!supabase) {
       throw new Error('Registration is temporarily unavailable. Please try again shortly.');
@@ -309,6 +310,7 @@ export const publicService = {
       p_event_slug: eventSlug,
       p_event_name: eventName,
       p_university: university || null,
+      p_vehicle_details: vehicleDetails || null,
     });
 
     if (error) throw error;

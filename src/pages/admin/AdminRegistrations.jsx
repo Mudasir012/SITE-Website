@@ -464,6 +464,47 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               </dl>
             </div>
 
+            {activeParticipant.vehicle_details &&
+              typeof activeParticipant.vehicle_details === 'object' && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Vehicle details
+                  </h2>
+                  <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {[
+                      ['Model', activeParticipant.vehicle_details.model],
+                      ['Registration', activeParticipant.vehicle_details.registrationNumber, true],
+                      ['Type', activeParticipant.vehicle_details.category],
+                      ['Colour', activeParticipant.vehicle_details.color],
+                      ['Year', activeParticipant.vehicle_details.year],
+                    ].map(([label, value, mono]) => (
+                      <div key={label}>
+                        <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          {label}
+                        </dt>
+                        <dd
+                          className={`mt-0.5 text-sm text-slate-900 ${
+                            mono ? 'font-mono text-xs' : 'font-semibold'
+                          }`}
+                        >
+                          {value || '—'}
+                        </dd>
+                      </div>
+                    ))}
+                    {activeParticipant.vehicle_details.modifications && (
+                      <div className="sm:col-span-2">
+                        <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Modifications / details
+                        </dt>
+                        <dd className="mt-0.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+                          {activeParticipant.vehicle_details.modifications}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </div>
+              )}
+
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 {isTeamEntry

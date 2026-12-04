@@ -1,7 +1,7 @@
 -- CITE 2026 — distinguish stalls/exhibitions from competitions
 -- Run once in Supabase → SQL Editor after ambassador-required.sql. Safe to re-run.
 --
--- Some lineup entries are stalls or showcases (GTA 6, Auto Show) rather than
+-- Some lineup entries are stalls or showcases (for example GTA 6) rather than
 -- competitions. They still have a public page with a description, but nobody
 -- registers for them — so they must not look like a competition whose
 -- registration is merely closed.
@@ -70,8 +70,10 @@ grant execute on function public.get_public_tracks() to anon, authenticated;
 
 -- ── Seed: known stalls ─────────────────────────────────────────────────────
 -- Safe to re-run: only sets the kind where the column still holds the default.
+-- Auto Show is intentionally NOT a stall — it is a registrable solo event (see
+-- supabase/auto-show.sql).
 insert into public.event_tracks (slug, kind)
-values ('gta-6', 'stall'), ('auto-show', 'stall')
+values ('gta-6', 'stall')
 on conflict (slug) do update
   set kind = excluded.kind, updated_at = now()
   where public.event_tracks.kind is distinct from 'stall';

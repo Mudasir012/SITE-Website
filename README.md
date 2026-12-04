@@ -76,17 +76,20 @@ Run these files once in the Supabase SQL Editor, in this order:
     `endorsed` stage and the admin `approved` stage so only an admin decision
     counts toward capacity or sends the confirmation email.
 13. `supabase/human-references.sql` — **canonical** `register_for_event(...)`
-    (8 args, returns the `P-xxx` reference) and `register_team_for_event(...)`
+    (9 args, returns the `P-xxx` reference) and `register_team_for_event(...)`
     (returns `T-xxx`), plus sequential human-readable references for existing
     rows. Run this after `two-stage-approval.sql`.
-14. `supabase/track-schedule.sql` — fills `start_date`, `end_date`, and `venue`
+14. `supabase/auto-show.sql` — turns the Auto Show into a registrable solo event
+    and adds the `vehicle_details` payload (model, registration number, etc.) to
+    registrations. Run after `human-references.sql`.
+15. `supabase/track-schedule.sql` — fills `start_date`, `end_date`, and `venue`
     for every track so confirmation emails quote real details instead of
     placeholder text. Safe to re-run; admin edits are never overwritten.
-15. `supabase/microsoft-graph-token-store.sql` — adds the backend-only encrypted
+16. `supabase/microsoft-graph-token-store.sql` — adds the backend-only encrypted
     refresh-token row used by the delegated Microsoft Graph mail provider.
-16. `supabase/harden-admin.sql` — hardened RLS plus the `is_admin()` helper the
+17. `supabase/harden-admin.sql` — hardened RLS plus the `is_admin()` helper the
     admin RPCs depend on.
-17. `supabase/admin-registrations.sql` — moves the admin Registrations list,
+18. `supabase/admin-registrations.sql` — moves the admin Registrations list,
     institution/entry filters, counts and pagination into Postgres, and adds
     atomic review RPCs for single entries, teams and bulk actions.
 
