@@ -26,6 +26,7 @@ import ReportInstitutions from './reports/ReportInstitutions';
 import ReportAmbassadors from './reports/ReportAmbassadors';
 import ReportFunnel from './reports/ReportFunnel';
 import { exportCsv } from './reports/reportCsv';
+import { AdminButton, AdminPageHeader } from './ui/AdminUI';
 
 const REPORTS = [
   {
@@ -163,44 +164,31 @@ export default function AdminReports() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center md:justify-between print:hidden">
-        <div>
-          <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
-            <BarChart3 className="h-5 w-5 text-slate-700" />
-            <span>Reports</span>
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Read-only analysis of registrations, capacity and ambassador activity. Figures reflect
-            the snapshot loaded below.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={load}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <button
-            onClick={handleExport}
-            disabled={!result}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-50"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </button>
-          <button
-            onClick={() => window.print()}
-            className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-slate-800"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            Print / PDF
-          </button>
-        </div>
-      </div>
+      <AdminPageHeader
+        eyebrow="Insights"
+        title="Reports"
+        subtitle="Read-only analysis of registrations, capacity, and ambassador activity."
+        className="print:hidden"
+        actions={
+          <>
+            <AdminButton variant="secondary" size="sm" icon={RefreshCw} onClick={load}>
+              Refresh
+            </AdminButton>
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              icon={Download}
+              onClick={handleExport}
+              disabled={!result}
+            >
+              Export CSV
+            </AdminButton>
+            <AdminButton variant="primary" size="sm" icon={Printer} onClick={() => window.print()}>
+              Print / PDF
+            </AdminButton>
+          </>
+        }
+      />
 
       {/* Report picker */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 print:hidden">

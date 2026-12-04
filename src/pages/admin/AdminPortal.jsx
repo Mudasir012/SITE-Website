@@ -473,21 +473,27 @@ export default function AdminPortal({ onBackToSite }) {
                           type="button"
                           onClick={() => handleNavigateTab(item.id)}
                           aria-current={isActive ? 'page' : undefined}
-                          className={`group w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                          className={`group relative w-full flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] transition-colors ${
                             isActive
-                              ? 'bg-cite-blue text-white shadow-sm shadow-cite-blue/25'
-                              : 'text-slate-600 hover:text-cite-blue hover:bg-cite-blue/5'
+                              ? 'bg-cite-blue/[0.08] font-semibold text-cite-blue'
+                              : 'font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                           }`}
                         >
+                          {isActive && (
+                            <span
+                              className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-cite-blue"
+                              aria-hidden="true"
+                            />
+                          )}
                           <Icon
-                            className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-cite-blue'}`}
+                            className={`w-4 h-4 ${isActive ? 'text-cite-blue' : 'text-slate-400 group-hover:text-slate-600'}`}
                             aria-hidden="true"
                           />
                           <span className="flex-1 text-left">{item.label}</span>
                           {count > 0 && (
                             <span
                               className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                                isActive ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+                                isActive ? 'bg-cite-blue text-white' : 'bg-amber-100 text-amber-800'
                               }`}
                             >
                               {count}

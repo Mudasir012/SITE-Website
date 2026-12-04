@@ -9,6 +9,7 @@ import {
 import { adminService, describeAdminError } from '../../lib/supabase';
 import ConfirmationModal from './ConfirmationModal';
 import { useAdminToast } from './ui/Toast';
+import { AdminButton, AdminPageHeader } from './ui/AdminUI';
 
 export default function AdminAuditLogs() {
   const [subTab, setSubTab] = useState('logs');
@@ -81,44 +82,38 @@ export default function AdminAuditLogs() {
 
   return (
     <div className="space-y-6">
-      {/* Header Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-slate-700" />
-            <span>Safety, Audit & Soft-Delete Trash</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Audit logs of all administrative decisions, plus non-destructive recovery trash bin.
-          </p>
-        </div>
+      <AdminPageHeader
+        eyebrow="Insights"
+        title="Safety & Audit"
+        subtitle="Every administrative decision, plus a non-destructive recovery bin."
+        actions={
+          <AdminButton variant="secondary" size="sm" icon={RefreshCw} onClick={loadData}>
+            Refresh
+          </AdminButton>
+        }
+      />
 
-        <div className="flex items-center gap-3">
-          <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs">
-            <button
-              onClick={() => setSubTab('logs')}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
-                subTab === 'logs' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Audit Trail ({logs.length})
-            </button>
-            <button
-              onClick={() => setSubTab('trash')}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
-                subTab === 'trash' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Trash & Recovery ({trashItems.length})
-            </button>
-          </div>
-
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-sm">
           <button
-            onClick={loadData}
-            className="p-2 text-slate-500 hover:text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors shadow-sm"
-            title="Refresh Logs"
+            type="button"
+            onClick={() => setSubTab('logs')}
+            aria-pressed={subTab === 'logs'}
+            className={`rounded-lg px-3.5 py-1.5 font-bold transition-colors ${
+              subTab === 'logs' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+            }`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Audit trail ({logs.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('trash')}
+            aria-pressed={subTab === 'trash'}
+            className={`rounded-lg px-3.5 py-1.5 font-bold transition-colors ${
+              subTab === 'trash' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Trash & recovery ({trashItems.length})
           </button>
         </div>
       </div>

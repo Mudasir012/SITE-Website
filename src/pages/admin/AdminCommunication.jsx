@@ -14,6 +14,7 @@ import { getEmailStatus } from '../../lib/email.js';
 import { mergeTracks } from '../../lib/tracks';
 import ConfirmationModal from './ConfirmationModal';
 import { useAdminToast } from './ui/Toast';
+import { AdminPageHeader } from './ui/AdminUI';
 
 export default function AdminCommunication() {
   const [activeTab, setActiveTab] = useState('announcements');
@@ -180,58 +181,43 @@ export default function AdminCommunication() {
 
   return (
     <div className="space-y-6">
-      {/* Header Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Mail className="w-5 h-5 text-slate-700" />
-            <span>Communications Hub</span>
-            <span className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+      <AdminPageHeader
+        eyebrow="Operations"
+        title="Communications Hub"
+        subtitle="Automated notifications, group broadcasts, and delivery history."
+        badge={
+          <span
+            className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold ${
               emailConfigured
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-amber-50 text-amber-800 border-amber-200'
-            }`}>
-              {emailConfigured ? 'Email Delivery Active' : 'Email Delivery Unavailable'}
-            </span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Automated notifications, group broadcasts, and delivery history.
-          </p>
-        </div>
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-amber-200 bg-amber-50 text-amber-800'
+            }`}
+          >
+            {emailConfigured ? 'Email delivery active' : 'Email delivery unavailable'}
+          </span>
+        }
+      />
 
-        {/* Tab Switcher */}
-        <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs self-start md:self-auto">
+      <div className="flex w-fit rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-sm">
+        {[
+          { id: 'announcements', label: 'Announcement composer' },
+          { id: 'templates', label: 'Automated triggers' },
+          { id: 'history', label: `Sent history (${announcements.length})` },
+        ].map((tab) => (
           <button
-            onClick={() => setActiveTab('announcements')}
-            className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
-              activeTab === 'announcements'
-                ? 'bg-white text-slate-900 shadow-sm'
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            aria-pressed={activeTab === tab.id}
+            className={`rounded-lg px-3.5 py-1.5 font-bold transition-colors ${
+              activeTab === tab.id
+                ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Announcement Composer
+            {tab.label}
           </button>
-          <button
-            onClick={() => setActiveTab('templates')}
-            className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
-              activeTab === 'templates'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Automated Triggers
-          </button>
-          <button
-            onClick={() => setActiveTab('history')}
-            className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
-              activeTab === 'history'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Sent History ({announcements.length})
-          </button>
-        </div>
+        ))}
       </div>
 
       {activeTab === 'announcements' && (

@@ -43,9 +43,9 @@ export function AdminButton({
 
 /* ── Page header ─────────────────────────────────────────────────────────── */
 
-export function AdminPageHeader({ eyebrow, title, subtitle, actions, badge, titleId }) {
+export function AdminPageHeader({ eyebrow, title, subtitle, actions, badge, titleId, className = '' }) {
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+    <div className={`flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between ${className}`}>
       <div className="min-w-0">
         {eyebrow ? (
           <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">{eyebrow}</p>

@@ -11,6 +11,7 @@ import {
 import { adminService, describeAdminError } from '../../lib/supabase';
 import ConfirmationModal from './ConfirmationModal';
 import { useAdminToast } from './ui/Toast';
+import { AdminPageHeader } from './ui/AdminUI';
 
 export default function AdminUsers({ currentAdmin }) {
   const [admins, setAdmins] = useState([]);
@@ -107,16 +108,11 @@ export default function AdminUsers({ currentAdmin }) {
           </button>
         </div>
       )}
-      {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-        <h2 className="text-xl font-bold text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
-          <ShieldCheck className="w-5 h-5 text-slate-700" />
-          <span>Admin Users &amp; Access Control</span>
-        </h2>
-        <p className="text-xs text-slate-500 mt-1">
-          Review administrator roles and manage portal access.
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow="System"
+        title="Admin Users & Access Control"
+        subtitle="Review administrator roles and manage portal access."
+      />
 
       {/* How to add admins */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 flex items-start gap-2.5">

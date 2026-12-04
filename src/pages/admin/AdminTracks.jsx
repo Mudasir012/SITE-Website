@@ -20,6 +20,8 @@ import { adminService } from '../../lib/supabase';
 import { mergeTracks, customizedFields, TRACK_FIELD_MAP } from '../../lib/tracks';
 import PagePanel from '../../components/PagePanel.jsx';
 import ConfirmationModal from './ConfirmationModal';
+import { useAdminToast } from './ui/Toast';
+import { AdminButton, AdminPageHeader } from './ui/AdminUI';
 
 const EMPTY_FORM = {
   title: '',
@@ -837,29 +839,21 @@ export default function AdminTracks() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Layers className="w-5 h-5 text-slate-700" />
-            <span>Event Page Tracks</span>
-            <span className="text-xs font-mono font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full border border-slate-200">
-              {tracks.length} Tracks
-            </span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Live registration counts for each public event page. Edit descriptions, dates, capacity,
-            team size, fees and rules — changes appear on the public site immediately.
-          </p>
-        </div>
-        <button
-          onClick={loadAll}
-          className="p-2 text-slate-500 hover:text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors shadow-sm self-start md:self-auto"
-          title="Refresh tracks"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
+      <AdminPageHeader
+        eyebrow="Operations"
+        title="Event Page Tracks"
+        subtitle="Live registration counts per public event page. Edit descriptions, dates, capacity, team size, fees and rules — changes appear immediately."
+        badge={
+          <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-bold text-slate-700">
+            {tracks.length} tracks
+          </span>
+        }
+        actions={
+          <AdminButton variant="secondary" size="sm" icon={RefreshCw} onClick={loadAll}>
+            Refresh
+          </AdminButton>
+        }
+      />
 
       {/* Global switches, inherited from the retired Events & Limits tab */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
