@@ -40,6 +40,22 @@
     background-color: #ffffff;
   }
 
+  /* The admin portal is a light surface; the global dark scrollbar would sit on
+     it like a black bar, so give the admin surface its own neutral scrollbar. */
+  .admin-theme ::-webkit-scrollbar-track {
+    background: #f1f5f9;
+  }
+
+  .admin-theme ::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border: 2px solid #f1f5f9;
+    border-radius: 999px;
+  }
+
+  .admin-theme ::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+
   body {
     background-color: #050505;
     color: var(--color-text-primary);

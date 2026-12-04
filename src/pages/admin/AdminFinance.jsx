@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -34,6 +34,7 @@ import {
   formatPhone,
   formatPkr,
 } from '../../lib/financeApi.js';
+import { describeAdminError } from '../../lib/supabase';
 import ConfirmationModal from './ConfirmationModal.jsx';
 
 const paymentStatusBadge = {
@@ -50,6 +51,29 @@ const memberStatusBadge = {
   waitlisted: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
+/**
+ * The delegation overview and the legacy-team overview each sum only their own
+ * accounts, so the KPI strip must add them. `pending_payment_reviews` is the
+ * exception: both RPCs count the same global payments table, so taking the max
+ * avoids double-counting it.
+ */
+function mergeFinanceSummaries(...summaries) {
+  const sum = (key) =>
+    summaries.reduce((total, summary) => total + (Number(summary?.[key]) || 0), 0);
+
+  return {
+    total_liability_pkr: sum('total_liability_pkr'),
+    total_collected_pkr: sum('total_collected_pkr'),
+    total_outstanding_pkr: sum('total_outstanding_pkr'),
+    pending_acknowledgements: sum('pending_acknowledgements'),
+    overpayment_cases: sum('overpayment_cases'),
+    pending_payment_reviews: Math.max(
+      0,
+      ...summaries.map((summary) => Number(summary?.pending_payment_reviews) || 0)
+    ),
+  };
+}
+
 export default function AdminFinance() {
   const [overview, setOverview] = useState({
     team_management_open: false,
@@ -61,6 +85,7 @@ export default function AdminFinance() {
     email_deliveries: [],
   });
   const [accountDrafts, setAccountDrafts] = useState([]);
+  const submissionLockRef = useRef(false);
   const [newAccount, setNewAccount] = useState({
     payment_type: '',
     account_number: '',
@@ -104,23 +129,46 @@ export default function AdminFinance() {
     try {
       setLoading(true);
       setError('');
-      const [delRes, teamRes] = await Promise.all([
+      const [delResult, teamResult] = await Promise.allSettled([
         financeApi.getAdminDelegationOverview(),
-        financeApi.getAdminOverview().catch(() => null),
+        financeApi.getAdminOverview(),
       ]);
+
+      const delRes = delResult.status === 'fulfilled' ? delResult.value : null;
+      const teamRes = teamResult.status === 'fulfilled' ? teamResult.value : null;
+      const warnings = [];
+
+      if (delResult.status === 'rejected') {
+        console.error('Delegation finance overview failed:', delResult.reason);
+        warnings.push('Delegation finance data failed to load, so the totals below are incomplete.');
+      }
+      if (teamResult.status === 'rejected') {
+        console.error('Legacy team finance overview failed:', teamResult.reason);
+        warnings.push('Legacy team finance data failed to load, so the totals below are incomplete.');
+      }
+
+      if (!delRes && !teamRes) {
+        throw (
+          (teamResult.status === 'rejected' ? teamResult.reason : null) ||
+          (delResult.status === 'rejected' ? delResult.reason : null) ||
+          new Error('Could not load finance overview.')
+        );
+      }
+
       const paymentAccounts = delRes?.payment_accounts || teamRes?.payment_accounts || [];
       setOverview({
         team_management_open: Boolean(delRes?.team_management_open ?? teamRes?.team_management_open),
         payment_accounts: paymentAccounts,
         unresolved_tracks: delRes?.unresolved_tracks || teamRes?.unresolved_tracks || [],
-        summary: delRes?.summary || teamRes?.summary || {},
+        summary: mergeFinanceSummaries(delRes?.summary, teamRes?.summary),
         delegations: delRes?.delegations || [],
         teams: teamRes?.teams || [],
         email_deliveries: delRes?.email_deliveries || teamRes?.email_deliveries || [],
+        warnings,
       });
       setAccountDrafts(paymentAccounts);
     } catch (err) {
-      setError(err?.message || 'Could not load finance overview.');
+      setError(describeAdminError(err, 'Could not load finance overview.'));
     } finally {
       setLoading(false);
     }
@@ -391,6 +439,10 @@ export default function AdminFinance() {
       confirmText: 'Approve Payment',
       isDestructive: false,
       action: async () => {
+        // A synchronous lock, because React state (`busyKey`) is stale during a
+        // fast double-click in the same tick.
+        if (submissionLockRef.current) return;
+        submissionLockRef.current = true;
         setConfirmModal((p) => ({ ...p, isOpen: false }));
         setBusyKey(`approve-${payment.id}`);
         setError('');
@@ -408,6 +460,7 @@ export default function AdminFinance() {
         } catch (err) {
           setError(err?.message || 'Could not approve payment.');
         } finally {
+          submissionLockRef.current = false;
           setBusyKey('');
         }
       },
@@ -416,10 +469,11 @@ export default function AdminFinance() {
 
   const handleRejectPaymentSubmit = async (e) => {
     e.preventDefault();
-    if (!rejectTarget || busyKey) return;
+    if (!rejectTarget || busyKey || submissionLockRef.current) return;
     const reason = rejectionReason.trim();
     if (!reason) return;
 
+    submissionLockRef.current = true;
     setBusyKey(`reject-${rejectTarget.id}`);
     setError('');
     setNotice('');
@@ -438,6 +492,7 @@ export default function AdminFinance() {
     } catch (err) {
       setError(err?.message || 'Could not reject payment.');
     } finally {
+      submissionLockRef.current = false;
       setBusyKey('');
     }
   };
@@ -449,11 +504,12 @@ export default function AdminFinance() {
     setNotice('');
     try {
       const res = await financeApi.retryNotification(delivery.related_type, delivery.related_id, false);
-      setNotice(
-        res?.sent
-          ? `Notification email sent to ${delivery.recipient}.`
-          : `Retry failed: ${res?.error || 'Unknown error'}`
-      );
+      if (res?.sent) {
+        setNotice(`Notification email sent to ${delivery.recipient}.`);
+      } else {
+        // A failed retry must not look like a success banner.
+        setError(`Retry failed: ${res?.error || 'Unknown error'}`);
+      }
       await loadOverview();
     } catch (err) {
       setError(err?.message || 'Could not retry email.');
@@ -1081,7 +1137,12 @@ export default function AdminFinance() {
     const removedSinceSnapshot = snapshotMembers.filter((m) => !liveIds.has(m.id));
     const nonApprovedLive = liveMembers.filter((m) => m.status !== 'approved');
     const isRevisionPendingAck = currentRev?.status === 'submitted';
-    const feeUnresolved = track.fee_resolution_status !== 'resolved' || track.fee_amount_pkr == null;
+    const feeAmount = Number(track.fee_amount_pkr);
+    const feeUnresolved =
+      track.fee_resolution_status !== 'resolved' ||
+      track.fee_amount_pkr == null ||
+      !Number.isFinite(feeAmount) ||
+      feeAmount <= 0;
 
     return (
       <div className="space-y-5">
@@ -1589,6 +1650,16 @@ export default function AdminFinance() {
         {error && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
             {error}
+          </div>
+        )}
+        {(overview.warnings || []).length > 0 && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              {(overview.warnings || []).map((warning) => (
+                <p key={warning}>{warning}</p>
+              ))}
+            </div>
           </div>
         )}
         {notice && (

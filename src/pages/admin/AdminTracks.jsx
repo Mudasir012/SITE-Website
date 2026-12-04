@@ -102,6 +102,8 @@ export default function AdminTracks() {
   const [notice, setNotice] = useState('');
   const [siteRegistrationOpen, setSiteRegistrationOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [toggleBusySlug, setToggleBusySlug] = useState('');
+  const [editorSnapshot, setEditorSnapshot] = useState('');
 
   const [confirmModal, setConfirmModal] = useState({
     isOpen: false,
@@ -189,7 +191,7 @@ export default function AdminTracks() {
   const openEditor = (track) => {
     setEditingSlug(track.slug);
     setNotice('');
-    setFormData({
+    const nextForm = {
       title: track.name || '',
       category: track.category || '',
       description: track.description || '',
@@ -212,12 +214,29 @@ export default function AdminTracks() {
       rules: Array.isArray(track.rules) ? track.rules.join('\n') : '',
       registration_open: track.registrationOpen !== false,
       kind: track.kind || 'competition',
-    });
+    };
+    setFormData(nextForm);
+    setEditorSnapshot(JSON.stringify(nextForm));
   };
 
-  const closeEditor = () => {
+  const closeEditor = ({ force = false } = {}) => {
+    if (!force && editingSlug && JSON.stringify(formData) !== editorSnapshot) {
+      setConfirmModal({
+        isOpen: true,
+        title: 'Discard unsaved changes?',
+        message: 'Your edits to this track have not been saved. Discard them?',
+        confirmText: 'Discard changes',
+        isDestructive: true,
+        action: () => {
+          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+          closeEditor({ force: true });
+        },
+      });
+      return;
+    }
     setEditingSlug('');
     setFormData(EMPTY_FORM);
+    setEditorSnapshot('');
   };
 
   const setField = (key) => (event) => {
@@ -324,6 +343,7 @@ export default function AdminTracks() {
       setNotice('Track details saved. The public event page is updated.');
       setEditingSlug('');
       setFormData(EMPTY_FORM);
+      setEditorSnapshot('');
       await loadAll();
     } catch (err) {
       setError(err?.message || 'Could not save this track. Please try again.');
@@ -333,6 +353,9 @@ export default function AdminTracks() {
   };
 
   const handleToggleOpen = async (track) => {
+    if (toggleBusySlug) return;
+    setToggleBusySlug(track.slug);
+    setError('');
     try {
       await adminService.saveTrackOverride(track.slug, {
         registration_open: !(track.registrationOpen !== false),
@@ -340,6 +363,8 @@ export default function AdminTracks() {
       await loadAll();
     } catch (err) {
       setError(err?.message || 'Could not update registration for this track.');
+    } finally {
+      setToggleBusySlug('');
     }
   };
 
@@ -1012,7 +1037,8 @@ export default function AdminTracks() {
                       ) : (
                         <button
                           onClick={() => handleToggleOpen(track)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all shadow-sm ${
+                          disabled={toggleBusySlug === track.slug}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold transition-all shadow-sm disabled:cursor-wait disabled:opacity-60 ${
                             isOpen
                               ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
                               : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'

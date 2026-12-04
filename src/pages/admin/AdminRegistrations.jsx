@@ -15,7 +15,7 @@ import {
   Award,
   X,
 } from 'lucide-react';
-import { adminService } from '../../lib/supabase';
+import { adminService, describeAdminError } from '../../lib/supabase';
 import { mergeTracks } from '../../lib/tracks';
 import { personRef } from '../../lib/references';
 import PagePanel from '../../components/PagePanel.jsx';
@@ -63,6 +63,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [totalParticipants, setTotalParticipants] = useState(0);
+  const [loadError, setLoadError] = useState('');
   const [actionPendingId, setActionPendingId] = useState(null);
   const [toast, setToast] = useState(null);
   const requestRef = useRef(0);
@@ -120,13 +121,13 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
       setTotalCount(data.total);
       setTotalParticipants(data.totalParticipants);
       setSelectedIds([]);
+      setLoadError('');
     } catch (err) {
       if (requestId === requestRef.current) {
         console.error('Error fetching registrations from Supabase:', err);
-        setToast({
-          type: 'error',
-          message: err?.message || 'Could not load registrations. Please try again.',
-        });
+        const message = describeAdminError(err, 'Could not load registrations. Please try again.');
+        setLoadError(message);
+        setToast({ type: 'error', message });
       }
     } finally {
       if (requestId === requestRef.current) {
@@ -186,8 +187,18 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   }, [toast]);
 
   const handleStatusChange = async (id, status, notes = '') => {
-    const target = registrations.find((reg) => reg.id === id);
-    if (!target) return;
+    // The detail view keeps its own copy, so fall back to it when a background
+    // reload has filtered the row out of the current page.
+    const target =
+      registrations.find((reg) => reg.id === id) ||
+      (activeParticipant && activeParticipant.id === id ? activeParticipant : null);
+    if (!target) {
+      setToast({
+        type: 'warning',
+        message: 'This entry is no longer in the current view. Refresh the list and try again.',
+      });
+      return;
+    }
 
     setActionPendingId(id);
 
@@ -231,7 +242,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
       console.error('Error updating registration:', err);
       setToast({
         type: 'error',
-        message: err?.message || 'Unable to update this registration. Please try again.',
+        message: describeAdminError(err, 'Unable to update this registration. Please try again.'),
       });
     } finally {
       setActionPendingId(null);
@@ -262,7 +273,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
           setConfirmModal((prev) => ({ ...prev, isOpen: false }));
           setToast({
             type: 'error',
-            message: err?.message || 'Bulk update failed. Please try again.',
+            message: describeAdminError(err, 'Bulk update failed. Please try again.'),
           });
         }
       },
@@ -289,7 +300,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
           setConfirmModal((prev) => ({ ...prev, isOpen: false }));
           setToast({
             type: 'error',
-            message: err?.message || 'Could not move this registration to trash.',
+            message: describeAdminError(err, 'Could not move this registration to trash.'),
           });
         }
       },
@@ -826,6 +837,19 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                       <RefreshCw className="w-4 h-4 animate-spin text-slate-500" />
                       <span>Loading records…</span>
                     </div>
+                  </td>
+                </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center">
+                    <p className="text-sm font-semibold text-rose-700">{loadError}</p>
+                    <button
+                      type="button"
+                      onClick={() => loadRegistrations()}
+                      className="mt-3 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                    >
+                      Try again
+                    </button>
                   </td>
                 </tr>
               ) : registrations.length === 0 ? (

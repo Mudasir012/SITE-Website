@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -11,7 +11,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { adminService } from '../../lib/supabase';
+import { describeAdminError } from '../../lib/supabase';
 import {
   loadReportData,
   buildMasterReport,
@@ -80,19 +80,25 @@ export default function AdminReports() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const requestRef = useRef(0);
 
   const load = async () => {
+    const requestId = requestRef.current + 1;
+    requestRef.current = requestId;
     try {
       setLoading(true);
       setError('');
       const snapshot = await loadReportData(filters);
+      // A newer filter may have started while this snapshot was loading.
+      if (requestId !== requestRef.current) return;
       setData(snapshot);
     } catch (err) {
+      if (requestId !== requestRef.current) return;
       console.error('Report load failed:', err);
-      setError(err?.message || 'Could not load report data.');
+      setError(describeAdminError(err, 'Could not load report data.'));
       setData(null);
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   };
 

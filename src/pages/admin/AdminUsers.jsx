@@ -8,14 +8,16 @@ import {
   RefreshCw,
   Info,
 } from 'lucide-react';
-import { adminService } from '../../lib/supabase';
+import { adminService, describeAdminError } from '../../lib/supabase';
 import ConfirmationModal from './ConfirmationModal';
+import { useAdminToast } from './ui/Toast';
 
 export default function AdminUsers({ currentAdmin }) {
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
+  const toast = useAdminToast();
 
   const [confirmModal, setConfirmModal] = useState({
     isOpen: false,
@@ -33,7 +35,7 @@ export default function AdminUsers({ currentAdmin }) {
       setAdmins(list);
     } catch (err) {
       console.error('Error fetching admins from Supabase:', err);
-      setLoadError(err?.message || 'Could not load admin accounts. Please try again.');
+      setLoadError(describeAdminError(err, 'Could not load admin accounts. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -55,9 +57,17 @@ export default function AdminUsers({ currentAdmin }) {
       message: `Revoke admin access for "${email}"? They will lose access to the portal immediately. Their sign-in credentials remain unchanged.`,
       isDestructive: true,
       action: async () => {
-        await adminService.removeAdmin(adminId);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-        loadAdmins();
+        try {
+          await adminService.removeAdmin(adminId);
+          setConfirmModal(prev => ({ ...prev, isOpen: false }));
+          toast('Admin access revoked.', { type: 'success' });
+          loadAdmins();
+        } catch (err) {
+          console.error('Could not revoke admin access:', err);
+          toast(describeAdminError(err, 'Could not revoke this admin. Please try again.'), {
+            type: 'error',
+          });
+        }
       },
     });
   };

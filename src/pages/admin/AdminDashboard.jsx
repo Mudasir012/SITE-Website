@@ -1,32 +1,105 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Users,
   Award,
   Clock,
   CheckCircle,
   XCircle,
-  Shield,
   BarChart3,
   AlertTriangle,
   ArrowUpRight,
   Send,
   Layers,
   Activity,
-  RefreshCw
 } from 'lucide-react';
 import { adminService } from '../../lib/supabase';
+import { AdminButton, AdminPageHeader, ErrorState, Skeleton, StatCard } from './ui/AdminUI';
+
+const ACTION_LABELS = {
+  ADMIN_LOGIN: 'Signed in',
+  ADMIN_LOGOUT: 'Signed out',
+  UPDATE_REGISTRATION_STATUS: 'Updated a registration',
+  APPROVE_REGISTRATION: 'Approved an entry',
+  REJECT_REGISTRATION: 'Rejected an entry',
+  BULK_UPDATE_REGISTRATIONS: 'Bulk-updated registrations',
+  SOFT_DELETE_REGISTRATION: 'Moved a registration to trash',
+  RESTORE_REGISTRATION: 'Restored a registration',
+  UPDATE_TEAM_STATUS: 'Updated a team',
+  AMBASSADOR_REVIEW_TEAM: 'Reviewed a team',
+  AMBASSADOR_REVIEW_REFERRAL: 'Reviewed a referral',
+  SEND_ANNOUNCEMENT: 'Sent an announcement',
+  SEND_TEST_EMAIL: 'Sent a test email',
+  REMOVE_ADMIN: 'Revoked admin access',
+  INVITE_ADMIN: 'Invited an admin',
+  UPDATE_TRACK: 'Updated a track',
+  UPDATE_SETTINGS: 'Changed site settings',
+};
+
+function humanizeAction(action) {
+  if (ACTION_LABELS[action]) return ACTION_LABELS[action];
+  const words = String(action || '')
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Action';
+}
+
+function summarizeDetails(details) {
+  if (!details || typeof details !== 'object') return '';
+  const order = ['newStatus', 'status', 'decision', 'subject', 'count', 'email', 'team', 'event'];
+  for (const key of order) {
+    const value = details[key];
+    if (value !== undefined && value !== null && value !== '') {
+      return `${key.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').toLowerCase()}: ${value}`;
+    }
+  }
+  return '';
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="mt-2 h-3 w-72" />
+      </div>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div key={index} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="mt-3 h-7 w-12" />
+            <Skeleton className="mt-2 h-3 w-24" />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+          <Skeleton className="h-5 w-56" />
+          <Skeleton className="mt-6 h-40 w-full" />
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="mt-6 h-40 w-full" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function AdminDashboard({ onNavigateTab }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const loadStats = async () => {
     try {
       setLoading(true);
+      setError('');
       const res = await adminService.getDashboardStats();
       setData(res);
     } catch (err) {
-      console.error(err);
+      console.error('Dashboard load failed:', err);
+      setError(err?.message || 'The dashboard could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -36,295 +109,269 @@ export default function AdminDashboard({ onNavigateTab }) {
     loadStats();
   }, []);
 
-  if (loading || !data) {
+  if (loading) return <DashboardSkeleton />;
+
+  if (error || !data) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="flex flex-col items-center gap-3">
-          <RefreshCw className="w-7 h-7 animate-spin text-slate-400" />
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Loading dashboard…</span>
-        </div>
-      </div>
+      <ErrorState
+        title="Couldn't load the dashboard"
+        message={error || 'The dashboard returned no data.'}
+        onRetry={loadStats}
+      />
     );
   }
 
   const { counts, trend, eventCapacities, recentActivity } = data;
-  const maxTrend = Math.max(...(trend?.map(t => t.count) || [1]), 5);
+  const maxTrend = Math.max(...(trend?.map((item) => item.count) || [1]), 5);
+
+  const kpis = [
+    { label: 'Total', value: counts.total, hint: 'All entries', icon: Users, tone: 'slate' },
+    { label: 'Pending', value: counts.pending, hint: 'Needs verification', icon: Clock, tone: 'amber' },
+    { label: 'Endorsed', value: counts.endorsed, hint: 'Awaiting approval', icon: Award, tone: 'sky' },
+    { label: 'Approved', value: counts.approved, hint: 'Seats confirmed', icon: CheckCircle, tone: 'emerald' },
+    { label: 'Rejected', value: counts.rejected, hint: 'Not eligible', icon: XCircle, tone: 'rose' },
+    { label: 'Waitlist', value: counts.waitlisted, hint: 'Capacity buffer', icon: AlertTriangle, tone: 'indigo' },
+  ];
 
   return (
     <div className="space-y-6">
-      {/* Welcome Banner */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
-            Executive Dashboard
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Enrollment metrics, track capacity, and recent activity at a glance.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={() => onNavigateTab('registrations', { status: 'pending' })}
-            className="px-4 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-xl shadow-sm transition-all flex items-center gap-1.5"
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>Review Pending ({counts.pending})</span>
-          </button>
-          <button
-            onClick={() => onNavigateTab('registrations', { status: 'endorsed' })}
-            className="px-4 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white rounded-xl shadow-sm transition-all flex items-center gap-1.5"
-          >
-            <Award className="w-3.5 h-3.5" />
-            <span>Review Endorsed ({counts.endorsed})</span>
-          </button>
-          <button
-            onClick={() => onNavigateTab('communication')}
-            className="px-4 py-2 text-xs font-semibold bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl shadow-sm transition-all flex items-center gap-1.5"
-          >
-            <Send className="w-3.5 h-3.5 text-slate-500" />
-            <span>Send Announcement</span>
-          </button>
-        </div>
-      </div>
+      <AdminPageHeader
+        eyebrow="Overview"
+        title="Dashboard"
+        subtitle="Enrollment health, track capacity, and recent activity at a glance."
+        actions={
+          <>
+            <AdminButton
+              variant="primary"
+              icon={Clock}
+              onClick={() => onNavigateTab('registrations', { status: 'pending' })}
+            >
+              Review pending ({counts.pending})
+            </AdminButton>
+            <AdminButton
+              variant="secondary"
+              icon={Award}
+              onClick={() => onNavigateTab('registrations', { status: 'endorsed' })}
+            >
+              Review endorsed ({counts.endorsed})
+            </AdminButton>
+            <AdminButton variant="ghost" icon={Send} onClick={() => onNavigateTab('communication')}>
+              Announcement
+            </AdminButton>
+          </>
+        }
+      />
 
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:border-slate-300 transition-all">
-          <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total</span>
-            <Users className="w-4 h-4 text-sky-600" />
-          </div>
-          <div className="text-2xl font-black text-slate-900">{counts.total}</div>
-          <div className="text-[11px] text-slate-400 mt-1 font-medium">All Applications</div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:border-amber-300 transition-all">
-          <div className="flex items-center justify-between text-amber-600 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600">Pending</span>
-            <Clock className="w-4 h-4" />
-          </div>
-          <div className="text-2xl font-black text-amber-600">{counts.pending}</div>
-          <div className="text-[11px] text-amber-700/70 mt-1 font-medium">Needs Verification</div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:border-sky-300 transition-all">
-          <div className="flex items-center justify-between text-sky-600 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-sky-600">Endorsed</span>
-            <Award className="w-4 h-4" />
-          </div>
-          <div className="text-2xl font-black text-sky-600">{counts.endorsed}</div>
-          <div className="text-[11px] text-sky-700/70 mt-1 font-medium">Awaiting Your Approval</div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:border-emerald-300 transition-all">
-          <div className="flex items-center justify-between text-emerald-600 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Approved</span>
-            <CheckCircle className="w-4 h-4" />
-          </div>
-          <div className="text-2xl font-black text-emerald-600">{counts.approved}</div>
-          <div className="text-[11px] text-emerald-700/70 mt-1 font-medium">Seats Confirmed</div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:border-rose-300 transition-all">
-          <div className="flex items-center justify-between text-rose-600 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600">Rejected</span>
-            <XCircle className="w-4 h-4" />
-          </div>
-          <div className="text-2xl font-black text-rose-600">{counts.rejected}</div>
-          <div className="text-[11px] text-rose-700/70 mt-1 font-medium">Ineligible</div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:border-purple-300 transition-all">
-          <div className="flex items-center justify-between text-purple-600 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-purple-600">Waitlist</span>
-            <AlertTriangle className="w-4 h-4" />
-          </div>
-          <div className="text-2xl font-black text-purple-600">{counts.waitlisted}</div>
-          <div className="text-[11px] text-purple-700/70 mt-1 font-medium">Capacity Buffer</div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:border-slate-300 transition-all">
-          <div className="flex items-center justify-between text-slate-700 mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Teams</span>
-            <Shield className="w-4 h-4 text-slate-700" />
-          </div>
-          <div className="text-2xl font-black text-slate-900">{counts.teams}</div>
-          <div className="text-[11px] text-slate-500 mt-1 font-medium">{counts.approvedTeams} Approved</div>
-        </div>
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+        {kpis.map((kpi) => (
+          <StatCard
+            key={kpi.label}
+            label={kpi.label}
+            value={kpi.value}
+            hint={kpi.hint}
+            icon={kpi.icon}
+            tone={kpi.tone}
+          />
+        ))}
       </div>
 
       {/* Charts & Capacity Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Registrations Per Day Trend Chart */}
-        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-4">
+        <section className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
+          <div className="mb-4 flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-slate-700" />
-                <span>Registrations Velocity (Last 10 Days)</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">Daily application volume</p>
+              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <BarChart3 className="h-4 w-4 text-slate-700" aria-hidden="true" />
+                <span>Registrations velocity</span>
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">Daily applications, last 10 days</p>
             </div>
-            <div className="text-xs font-mono font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
+            <div className="rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-slate-600">
               Peak: {maxTrend} / day
             </div>
           </div>
 
-          {/* Clean CSS/SVG Bar Chart */}
-          <div className="h-44 w-full flex items-end gap-2 pt-6 pb-2 px-2 border-b border-slate-100">
+          <div
+            className="flex h-48 w-full items-end gap-2 border-b border-slate-100 px-2 pb-2 pt-8"
+            role="img"
+            aria-label={`Daily registrations for the last 10 days. Peak ${maxTrend} per day.`}
+          >
             {trend && trend.length > 0 ? (
               trend.map((day) => {
                 const heightPercent = Math.max(6, Math.round((day.count / maxTrend) * 100));
                 return (
-                  <div key={day.date} className="flex-1 flex flex-col items-center gap-2 group relative">
-                    <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-8 bg-slate-900 text-white text-[10px] font-mono py-1 px-2 rounded shadow-md pointer-events-none whitespace-nowrap z-20">
-                      {day.label}: <strong>{day.count}</strong>
-                    </div>
-
-                    <div className="w-full flex justify-center items-end h-32">
+                  <div key={day.date} className="group relative flex flex-1 flex-col items-center gap-1">
+                    <span className="font-mono text-[10px] font-bold text-slate-500">{day.count}</span>
+                    <div className="flex h-32 w-full items-end justify-center">
                       <div
                         style={{ height: `${heightPercent}%` }}
-                        className="w-full max-w-[32px] rounded-t-lg bg-slate-900 hover:bg-slate-700 transition-all cursor-pointer shadow-sm"
+                        className="w-full max-w-[32px] rounded-t-lg bg-slate-900 transition-colors group-hover:bg-slate-700"
+                        title={`${day.label}: ${day.count}`}
                       />
                     </div>
-                    <span className="text-[10px] text-slate-500 font-mono truncate w-full text-center">
-                      {day.label.split(' ')[1]}
+                    <span className="w-full truncate text-center font-mono text-[10px] text-slate-500">
+                      {String(day.label).split(' ').slice(-1)[0]}
                     </span>
                   </div>
                 );
               })
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
+              <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">
                 No registrations logged yet.
               </div>
             )}
           </div>
 
+          {/* Screen-reader equivalent of the chart. */}
+          <table className="sr-only">
+            <caption>Daily registrations for the last 10 days</caption>
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                <th scope="col">Registrations</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(trend || []).map((day) => (
+                <tr key={day.date}>
+                  <td>{day.label}</td>
+                  <td>{day.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
           <div className="flex items-center justify-between pt-4 text-xs text-slate-500">
             <span>Registrations across all events</span>
             <button
+              type="button"
               onClick={() => onNavigateTab('registrations')}
-              className="text-slate-900 hover:text-slate-700 font-bold flex items-center gap-1"
+              className="flex items-center gap-1 font-bold text-slate-900 hover:text-cite-blue"
             >
-              <span>View All Records</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <span>View all records</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
-        </div>
+        </section>
 
         {/* Event Capacities */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
+        <section className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Layers className="w-4 h-4 text-slate-700" />
-                <span>Track Capacities</span>
-              </h3>
-              <span className="text-[10px] font-mono font-semibold uppercase bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
-                Auto-Waitlist
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <Layers className="h-4 w-4 text-slate-700" aria-hidden="true" />
+                <span>Track capacities</span>
+              </h2>
+              <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-slate-600">
+                Auto-waitlist
               </span>
             </div>
 
             <div className="space-y-4">
               {eventCapacities && eventCapacities.length > 0 ? (
-                eventCapacities.map((ev) => (
-                  <div key={ev.id} className="space-y-1.5">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="font-bold text-slate-800 truncate max-w-[180px]">{ev.title}</span>
-                      <span className={`font-mono text-xs font-semibold ${ev.isFull ? 'text-rose-600' : 'text-slate-500'}`}>
-                        {ev.approvedCount} / {ev.capacity} ({ev.percentage}%)
+                eventCapacities.map((event) => (
+                  <div key={event.id} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="max-w-[180px] truncate font-bold text-slate-800">{event.title}</span>
+                      <span
+                        className={`font-mono text-xs font-semibold ${
+                          event.isFull ? 'text-rose-600' : 'text-slate-500'
+                        }`}
+                      >
+                        {event.approvedCount} / {event.capacity} ({event.percentage}%)
                       </span>
                     </div>
 
-                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden border border-slate-200">
+                    <div className="h-2 w-full overflow-hidden rounded-full border border-slate-200 bg-slate-100">
                       <div
-                        style={{ width: `${ev.percentage}%` }}
+                        style={{ width: `${event.percentage}%` }}
                         className={`h-full rounded-full transition-all duration-500 ${
-                          ev.percentage >= 100
+                          event.percentage >= 100
                             ? 'bg-rose-500'
-                            : ev.percentage >= 80
-                            ? 'bg-amber-500'
-                            : 'bg-emerald-500'
+                            : event.percentage >= 80
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-500'
                         }`}
                       />
                     </div>
 
-                    {ev.isFull && (
-                      <p className="text-[10px] text-rose-600 font-medium flex items-center gap-1">
-                        <AlertTriangle className="w-3 h-3" />
-                        Cap reached. New applicants automatically directed to waitlist.
+                    {event.isFull && (
+                      <p className="flex items-center gap-1 text-[11px] font-medium text-rose-600">
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                        Cap reached. New applicants go to the waitlist.
                       </p>
                     )}
                   </div>
                 ))
               ) : (
-                <div className="text-center py-8 text-xs text-slate-400">
-                  No active tracks created yet.
-                </div>
+                <div className="py-8 text-center text-xs text-slate-400">No active tracks created yet.</div>
               )}
             </div>
           </div>
 
-          <div className="pt-4 mt-2 border-t border-slate-100 flex justify-between items-center text-xs">
-            <span className="text-slate-500 font-medium">Ambassador Referrals: {counts.totalReferrals}</span>
+          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-xs">
+            <span className="font-medium text-slate-500">
+              {counts.teams} teams · {counts.approvedTeams} approved · {counts.totalReferrals} referrals
+            </span>
             <button
+              type="button"
               onClick={() => onNavigateTab('tracks')}
-              className="text-slate-900 hover:text-slate-700 font-bold"
+              className="font-bold text-slate-900 hover:text-cite-blue"
             >
-              Configure Tracks →
+              Configure tracks →
             </button>
           </div>
-        </div>
+        </section>
       </div>
 
       {/* Recent Activity Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden p-6">
-        <div className="flex items-center justify-between mb-4">
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-slate-700" />
-            <h3 className="text-sm font-bold text-slate-900">Recent Activity</h3>
+            <Activity className="h-4 w-4 text-slate-700" aria-hidden="true" />
+            <h2 className="text-sm font-bold text-slate-900">Recent activity</h2>
           </div>
           <button
+            type="button"
             onClick={() => onNavigateTab('audit')}
-            className="text-xs text-slate-900 hover:text-slate-700 font-bold flex items-center gap-1"
+            className="flex items-center gap-1 text-xs font-bold text-slate-900 hover:text-cite-blue"
           >
-            <span>Full Audit Log</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
+            <span>Full audit log</span>
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
+            <caption className="sr-only">Recent administrator activity</caption>
             <thead>
-              <tr className="border-b border-slate-200 text-slate-400 font-bold uppercase tracking-wider">
-                <th className="py-2.5 px-3">Timestamp</th>
-                <th className="py-2.5 px-3">Actor</th>
-                <th className="py-2.5 px-3">Action</th>
-                <th className="py-2.5 px-3">Target Entity</th>
-                <th className="py-2.5 px-3">Details</th>
+              <tr className="border-b border-slate-200 font-bold uppercase tracking-wider text-slate-400">
+                <th scope="col" className="px-3 py-2.5">When</th>
+                <th scope="col" className="px-3 py-2.5">Who</th>
+                <th scope="col" className="px-3 py-2.5">What happened</th>
+                <th scope="col" className="px-3 py-2.5">Target</th>
+                <th scope="col" className="px-3 py-2.5">Detail</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {recentActivity && recentActivity.length > 0 ? (
                 recentActivity.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-2.5 px-3 text-slate-500 font-mono whitespace-nowrap">
-                      {new Date(log.created_at).toLocaleString('en-US', {
+                  <tr key={log.id} className="transition-colors hover:bg-slate-50">
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono text-slate-500">
+                      {new Date(log.created_at).toLocaleString('en-GB', {
                         month: 'short',
                         day: 'numeric',
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-700 font-mono font-medium">{log.actor_email}</td>
-                    <td className="py-2.5 px-3">
-                      <span className="px-2 py-0.5 rounded font-mono text-[10px] font-bold uppercase bg-slate-100 text-slate-800 border border-slate-200">
-                        {log.action}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-600 capitalize">{log.entity_type}</td>
-                    <td className="py-2.5 px-3 text-slate-500 font-mono text-[11px] max-w-xs truncate">
-                      {JSON.stringify(log.details)}
+                    <td className="px-3 py-2.5 font-mono font-medium text-slate-700">{log.actor_email}</td>
+                    <td className="px-3 py-2.5 font-semibold text-slate-800">{humanizeAction(log.action)}</td>
+                    <td className="px-3 py-2.5 capitalize text-slate-600">{log.entity_type}</td>
+                    <td className="max-w-xs truncate px-3 py-2.5 text-slate-500">
+                      {summarizeDetails(log.details) || '—'}
                     </td>
                   </tr>
                 ))
@@ -338,7 +385,7 @@ export default function AdminDashboard({ onNavigateTab }) {
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Mail,
   Send,
@@ -9,10 +9,11 @@ import {
   Sparkles,
   Inbox
 } from 'lucide-react';
-import { adminService } from '../../lib/supabase';
+import { adminService, describeAdminError } from '../../lib/supabase';
 import { getEmailStatus } from '../../lib/email.js';
 import { mergeTracks } from '../../lib/tracks';
 import ConfirmationModal from './ConfirmationModal';
+import { useAdminToast } from './ui/Toast';
 
 export default function AdminCommunication() {
   const [activeTab, setActiveTab] = useState('announcements');
@@ -30,6 +31,8 @@ export default function AdminCommunication() {
   const [testSentError, setTestSentError] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
   const [emailConfigured, setEmailConfigured] = useState(false);
+  const toast = useAdminToast();
+  const countRequestRef = useRef(0);
 
   const [confirmModal, setConfirmModal] = useState({
     isOpen: false,
@@ -64,8 +67,18 @@ export default function AdminCommunication() {
   }, []);
 
   const updateCount = async (group, evId) => {
-    const count = await adminService.previewRecipientCount(group, evId);
-    setRecipientCount(count);
+    const requestId = countRequestRef.current + 1;
+    countRequestRef.current = requestId;
+    try {
+      const count = await adminService.previewRecipientCount(group, evId);
+      // A newer selection may have started while this count was in flight.
+      if (requestId === countRequestRef.current) setRecipientCount(count);
+    } catch (err) {
+      if (requestId === countRequestRef.current) {
+        console.warn('Could not preview the recipient count:', err);
+        setRecipientCount(0);
+      }
+    }
   };
 
   const handleGroupChange = (e) => {
@@ -82,7 +95,7 @@ export default function AdminCommunication() {
 
   const handleSendTest = async () => {
     if (!subject.trim() || !body.trim() || !testEmail.trim()) {
-      alert('Please provide subject, message body, and a valid test email address.');
+      toast('Provide a subject, a message body, and a test email address.', { type: 'warning' });
       return;
     }
 
@@ -102,8 +115,10 @@ export default function AdminCommunication() {
       setAnnouncements(history);
     } catch (err) {
       console.error('Test email delivery failed:', err);
-      setTestSentError('Email delivery failed. Please verify the recipient address and try again.');
-      setTimeout(() => setTestSentError(null), 10000);
+      toast(describeAdminError(err, 'Test email delivery failed. Check the address and try again.'), {
+        type: 'error',
+        duration: 9000,
+      });
     } finally {
       setLoading(false);
     }
@@ -111,7 +126,12 @@ export default function AdminCommunication() {
 
   const handleBroadcast = () => {
     if (!subject.trim() || !body.trim()) {
-      alert('Please fill in both the subject and the announcement content.');
+      toast('Please fill in both the subject and the announcement content.', { type: 'warning' });
+      return;
+    }
+
+    if (targetGroup === 'event' && selectedEventSlug === 'all') {
+      toast('Choose a specific event before sending to its registrants.', { type: 'warning' });
       return;
     }
 
@@ -122,7 +142,7 @@ export default function AdminCommunication() {
       action: async () => {
         try {
           setLoading(true);
-          await adminService.sendAnnouncement({
+          const result = await adminService.sendAnnouncement({
             subject,
             body,
             targetGroup,
@@ -134,10 +154,23 @@ export default function AdminCommunication() {
           setBody('');
           const history = await adminService.getAnnouncements();
           setAnnouncements(history);
-          alert('Announcement dispatched successfully!');
+
+          if (result?.totalRecipients === 0) {
+            toast('No recipients matched that group, so no email was sent.', { type: 'warning' });
+          } else {
+            toast(
+              `Announcement delivered to ${result.emailsSent} of ${result.totalRecipients} recipients.`,
+              { type: 'success' }
+            );
+          }
         } catch (err) {
           console.error('Announcement dispatch failed:', err);
-          alert('Unable to send this announcement. Please try again.');
+          setConfirmModal(prev => ({ ...prev, isOpen: false }));
+          // Keep the subject/body so a partial failure can be retried.
+          toast(describeAdminError(err, 'Unable to send this announcement. Please try again.'), {
+            type: 'error',
+            duration: 9000,
+          });
         } finally {
           setLoading(false);
         }

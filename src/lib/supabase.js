@@ -36,6 +36,17 @@ export const supabase = isSupabaseConfigured
 // free-text input so a search box cannot change the shape of the query.
 const safeFilterText = (value) => String(value || '').trim().replace(/[,()\\]/g, ' ');
 
+// Normalise+dedupe recipient emails so a person registered in several tracks is
+// only emailed once, and blank addresses never inflate the recipient count.
+const uniqueEmails = (list) =>
+  Array.from(
+    new Set(
+      (list || [])
+        .map((email) => String(email || '').trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+
 // Keep exported cells inert in Excel/Sheets (CSV formula injection).
 const escapeCsvCell = (value) => {
   let cell = String(value ?? '');
@@ -67,6 +78,81 @@ function referenceSearchPatterns(term) {
 /** True when the term looks like a reference, used by the UI for hints. */
 export function looksLikeReference(term) {
   return referenceSearchPatterns(term).length > 0;
+}
+
+/** Recognise the Supabase/PostgREST errors that mean "sign in again". */
+export function isAuthSessionError(error) {
+  const message = String(error?.message || error || '');
+  const code = String(error?.code || error?.status || '');
+  return (
+    /PGRST301|JWT expired|jwt.*expired|invalid refresh token|refresh_token_not_found|AuthSessionMissingError|session_not_found|invalid_grant/i.test(
+      message
+    ) || code === '401'
+  );
+}
+
+/**
+ * Turn a raw Supabase failure into something an admin can act on. An expired
+ * session also broadcasts a portal-wide event so the shell can return to login
+ * instead of leaving a cryptic "PGRST301" toast on screen.
+ */
+export function describeAdminError(error, fallback = 'Something went wrong. Please try again.') {
+  if (isAuthSessionError(error)) {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('admin:session-expired'));
+    }
+    return 'Your session has expired. Please sign in again.';
+  }
+  const message = String(error?.message || '').trim();
+  return message || fallback;
+}
+
+/**
+ * Match one joined team row against a free-text search.
+ *
+ * Team names were removed from the product, so search has to cover the team
+ * reference (T-001 / t1 / 1), the leader and every member, plus institution and
+ * event. The old query only checked leader_email and university.
+ */
+function matchesTeamSearch(row, term) {
+  const needle = String(term || '').trim().toLowerCase();
+  if (!needle) return true;
+
+  // "t1", "T-1" and "T-001" should all find T-001.
+  const referenceForms = referenceSearchPatterns(term);
+  const normalizedReference = String(row.reference || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (referenceForms.some((form) => form.toUpperCase() === normalizedReference)) return true;
+
+  const haystack = [
+    row.reference,
+    row.leader_email,
+    row.university,
+    row.event_slug,
+    row.eventTitle,
+    row.name,
+    ...(row.members || []).flatMap((member) => [
+      member.full_name,
+      member.user_email,
+      member.reference,
+      member.phone,
+      member.cnic,
+    ]),
+  ]
+    .filter((value) => value !== undefined && value !== null && value !== '')
+    .map((value) => String(value).toLowerCase());
+
+  if (haystack.some((value) => value.includes(needle))) return true;
+
+  // Phone/CNIC are often typed with dashes; compare digits when possible.
+  const needleDigits = needle.replace(/\D/g, '');
+  if (needleDigits.length >= 3) {
+    return (row.members || []).some((member) => {
+      const digits = `${member.phone || ''}${member.cnic || ''}`.replace(/\D/g, '');
+      return digits.includes(needleDigits);
+    });
+  }
+
+  return false;
 }
 
 export async function getAccessToken() {
@@ -809,10 +895,6 @@ export const adminService = {
     }
 
     if (status !== 'all') query = query.eq('status', status);
-    const searchTerm = safeFilterText(search);
-    if (searchTerm) {
-      query = query.or(`leader_email.ilike.%${searchTerm}%,university.ilike.%${searchTerm}%`);
-    }
 
     const { data: teams, error } = await query.order('created_at', { ascending: false });
     if (error) throw error;
@@ -830,7 +912,7 @@ export const adminService = {
     const memberList = members || [];
     const trackTitles = new Map((trackRows || []).map((row) => [row.slug, row.title]));
 
-    return (teams || []).map(t => {
+    const rows = (teams || []).map(t => {
       const tmMembers = memberList.filter(m => m.team_id === t.id);
       return {
         ...t,
@@ -840,10 +922,21 @@ export const adminService = {
         memberCount: tmMembers.length,
       };
     });
+
+    // Filter after the join so a member name, member reference or phone number
+    // can surface the team just like the leader's email can.
+    return search.trim() ? rows.filter((row) => matchesTeamSearch(row, search)) : rows;
   },
 
   async updateTeamStatus(teamId, status, notes = '') {
     if (!supabase) throw new Error('The admin portal is temporarily unavailable. Please try again shortly.');
+
+    // Approval must use the same capacity-gated transaction as the Registrations
+    // screen; a plain UPDATE here could overbook a full event.
+    if (status === 'approved' || status === 'waitlisted') {
+      return this.reviewTeamAsAdmin(teamId, status, notes);
+    }
+
     const curAdmin = await this.getCurrentAdmin();
 
     const updates = { status, updated_at: new Date().toISOString() };
@@ -1210,57 +1303,67 @@ export const adminService = {
   },
 
   // ── Communication & Announcements ──
-  async previewRecipientCount(targetGroup, eventSlug = 'all') {
-    if (!supabase) return 0;
-    let query = supabase.from('registrations').select('*', { count: 'exact', head: true }).is('deleted_at', null);
+  /**
+   * One resolver for both the preview count and the actual send list, so the
+   * number shown to the admin can never drift from who receives the email.
+   * Blank addresses are dropped and duplicate addresses are collapsed.
+   */
+  async _resolveRecipientEmails(targetGroup, eventSlug = 'all') {
+    if (!supabase) return [];
+
+    if (targetGroup === 'ambassadors') {
+      const { data } = await supabase
+        .from('ambassadors')
+        .select('email')
+        .is('deleted_at', null)
+        .eq('status', 'approved');
+      return uniqueEmails((data || []).map((row) => row.email));
+    }
+
+    let query = supabase
+      .from('registrations')
+      .select('user_email')
+      .is('deleted_at', null)
+      .not('user_email', 'is', null)
+      .neq('user_email', '');
 
     if (targetGroup === 'approved') query = query.eq('status', 'approved');
     else if (targetGroup === 'endorsed') query = query.eq('status', 'endorsed');
     else if (targetGroup === 'pending') query = query.eq('status', 'pending');
     else if (targetGroup === 'waitlisted') query = query.eq('status', 'waitlisted');
     else if (targetGroup === 'leaders') query = query.eq('is_leader', true);
-    else if (targetGroup === 'ambassadors') {
-      const { count } = await supabase.from('ambassadors').select('*', { count: 'exact', head: true }).is('deleted_at', null).eq('status', 'approved');
-      return count || 0;
-    }
 
     if (targetGroup === 'event' && eventSlug !== 'all') {
       query = query.eq('event_slug', eventSlug);
     }
 
-    const { count, error } = await query;
-    if (error) return 0;
-    return count || 0;
+    const { data, error } = await query;
+    if (error) throw error;
+    return uniqueEmails((data || []).map((row) => row.user_email));
+  },
+
+  async previewRecipientCount(targetGroup, eventSlug = 'all') {
+    const emails = await this._resolveRecipientEmails(targetGroup, eventSlug);
+    return emails.length;
   },
 
   async getRecipientEmails(targetGroup, eventSlug = 'all') {
-    if (!supabase) return [];
-    let query = supabase.from('registrations').select('user_email').is('deleted_at', null);
-
-    if (targetGroup === 'approved') query = query.eq('status', 'approved');
-    else if (targetGroup === 'endorsed') query = query.eq('status', 'endorsed');
-    else if (targetGroup === 'pending') query = query.eq('status', 'pending');
-    else if (targetGroup === 'waitlisted') query = query.eq('status', 'waitlisted');
-    else if (targetGroup === 'leaders') query = query.eq('is_leader', true);
-    else if (targetGroup === 'ambassadors') {
-      const { data } = await supabase.from('ambassadors').select('email').is('deleted_at', null).eq('status', 'approved');
-      return (data || []).map(a => a.email).filter(Boolean);
-    }
-
-    if (targetGroup === 'event' && eventSlug !== 'all') {
-      query = query.eq('event_slug', eventSlug);
-    }
-
-    const { data } = await query;
-    return (data || []).map(r => r.user_email).filter(Boolean);
+    return this._resolveRecipientEmails(targetGroup, eventSlug);
   },
 
   async sendAnnouncement({ subject, body, targetGroup, eventSlug = 'all', isTest = false, testRecipient = '' }) {
     if (!supabase) throw new Error('The admin portal is temporarily unavailable. Please try again shortly.');
+    if (!isTest && targetGroup === 'event' && eventSlug === 'all') {
+      throw new Error('Choose a specific event before sending to its registrants.');
+    }
+
     const curAdmin = await this.getCurrentAdmin();
     const accessToken = await getAdminAccessToken();
     if (!accessToken) throw new Error('Your admin session has expired. Please sign in again.');
-    const count = isTest ? 1 : await this.previewRecipientCount(targetGroup, eventSlug);
+
+    // Resolve the audience once; the same list is counted, sent and reported.
+    const emailList = isTest ? [] : await this._resolveRecipientEmails(targetGroup, eventSlug);
+    const count = isTest ? 1 : emailList.length;
 
     const announcement = {
       subject,
@@ -1285,34 +1388,26 @@ export const adminService = {
     let emailError = null;
 
     if (isTest && testRecipient) {
-      try {
-        await sendBroadcastEmail({
-          to: testRecipient.trim(),
-          subject,
-          body,
-          accessToken,
-        });
-        emailsSent = 1;
-      } catch (deliveryErr) {
-        console.error('[Test Email Delivery Error]:', deliveryErr);
-        throw deliveryErr;
-      }
+      await sendBroadcastEmail({
+        to: testRecipient.trim(),
+        subject,
+        body,
+        accessToken,
+      });
+      emailsSent = 1;
     } else if (!isTest) {
-      const emailList = await this.getRecipientEmails(targetGroup, eventSlug);
-      if (emailList.length > 0) {
-        for (const recipient of emailList) {
-          try {
-            await sendBroadcastEmail({
-              to: recipient,
-              subject,
-              body,
-              accessToken,
-            });
-            emailsSent++;
-          } catch (err) {
-            console.warn(`Failed to dispatch email to ${recipient}:`, err);
-            emailError = err.message;
-          }
+      for (const recipient of emailList) {
+        try {
+          await sendBroadcastEmail({
+            to: recipient,
+            subject,
+            body,
+            accessToken,
+          });
+          emailsSent++;
+        } catch (err) {
+          console.warn(`Failed to dispatch email to ${recipient}:`, err);
+          emailError = err?.message || 'Unknown delivery error';
         }
       }
     }
@@ -1323,7 +1418,20 @@ export const adminService = {
       emails_sent: emailsSent,
       email_error: emailError,
     });
-    return data;
+
+    // Never let the caller claim success when some (or all) recipients failed.
+    if (!isTest && emailList.length > 0 && emailsSent < emailList.length) {
+      const failure = new Error(
+        emailsSent === 0
+          ? `None of the ${emailList.length} emails were delivered.${emailError ? ` ${emailError}` : ''}`
+          : `Delivered ${emailsSent} of ${emailList.length} emails.${emailError ? ` ${emailError}` : ''}`
+      );
+      failure.emailsSent = emailsSent;
+      failure.totalRecipients = emailList.length;
+      throw failure;
+    }
+
+    return { ...data, emailsSent, totalRecipients: emailList.length };
   },
 
   async getAnnouncements() {
@@ -1337,11 +1445,13 @@ export const adminService = {
   },
 
   // ── Safety & Audit Logs ──
-  async getAuditLogs({ limit = 100, entityType = 'all' } = {}) {
+  async getAuditLogs({ limit = 100, offset = 0, entityType = 'all' } = {}) {
     if (!supabase) return [];
     let query = supabase.from('audit_logs').select('*');
     if (entityType !== 'all') query = query.eq('entity_type', entityType);
-    const { data, error } = await query.order('created_at', { ascending: false }).limit(limit);
+    const { data, error } = await query
+      .order('created_at', { ascending: false })
+      .range(offset, offset + Math.max(1, limit) - 1);
     if (error) throw error;
     return data || [];
   },

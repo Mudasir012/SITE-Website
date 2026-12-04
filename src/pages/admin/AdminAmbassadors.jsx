@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Award,
   Search,
@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { adminService } from '../../lib/supabase';
+import { adminService, describeAdminError } from '../../lib/supabase';
 import PagePanel from '../../components/PagePanel.jsx';
 import ConfirmationModal from './ConfirmationModal';
 
@@ -77,6 +77,7 @@ export default function AdminAmbassadors() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const requestRef = useRef(0);
   const [copiedCode, setCopiedCode] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviting, setInviting] = useState(false);
@@ -94,16 +95,21 @@ export default function AdminAmbassadors() {
   });
 
   const loadAmbassadors = async () => {
+    const requestId = requestRef.current + 1;
+    requestRef.current = requestId;
     try {
       setLoading(true);
       setLoadError('');
       const list = await adminService.getAmbassadors({ search, status: statusFilter });
+      // Ignore a response superseded by a newer search/filter.
+      if (requestId !== requestRef.current) return;
       setAmbassadors(list);
     } catch (err) {
+      if (requestId !== requestRef.current) return;
       console.error('Error fetching ambassadors from Supabase:', err);
-      setLoadError(err?.message || 'Could not load ambassadors. Please try again.');
+      setLoadError(describeAdminError(err, 'Could not load ambassadors. Please try again.'));
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   };
 
@@ -149,7 +155,7 @@ export default function AdminAmbassadors() {
       setInviteEmail('');
       loadAmbassadors();
     } catch (err) {
-      showResult('', err.message || 'Could not send the invitation.');
+      showResult('', describeAdminError(err, 'Could not send the invitation.'));
     } finally {
       setInviting(false);
     }
@@ -166,7 +172,7 @@ export default function AdminAmbassadors() {
       );
       loadAmbassadors();
     } catch (err) {
-      showResult('', err.message || 'Could not resend the invitation.');
+      showResult('', describeAdminError(err, 'Could not resend the invitation.'));
     } finally {
       setBusyId('');
     }
@@ -186,7 +192,7 @@ export default function AdminAmbassadors() {
           setDetailAmbassador(null);
           loadAmbassadors();
         } catch (err) {
-          showResult('', err.message || 'Could not update the ambassador account.');
+          showResult('', describeAdminError(err, 'Could not update the ambassador account.'));
         } finally {
           setConfirmModal((prev) => ({ ...prev, isOpen: false }));
         }
@@ -207,7 +213,7 @@ export default function AdminAmbassadors() {
           setDetailAmbassador(null);
           loadAmbassadors();
         } catch (err) {
-          showResult('', err.message || 'Could not delete the ambassador account.');
+          showResult('', describeAdminError(err, 'Could not delete the ambassador account.'));
         } finally {
           setConfirmModal((prev) => ({ ...prev, isOpen: false }));
         }
