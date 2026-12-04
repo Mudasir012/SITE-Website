@@ -70,7 +70,7 @@ export default function Navbar({ activePage, onNavigate }) {
           })}
           <li>
             <a
-              href={`${import.meta.env.BASE_URL}CITE-2026-Rulebook-v3.pdf`}
+              href={`${import.meta.env.BASE_URL}CITE-2026-Rulebook-v5.pdf`}
               download="CITE 2026 Rulebook.pdf"
               className={`inline-flex items-center gap-1 border-b-2 border-transparent px-3 py-1.5 text-[13px] font-semibold text-white/70 transition-colors duration-200 hover:text-white ${focusRing}`}
             >
@@ -129,7 +129,7 @@ export default function Navbar({ activePage, onNavigate }) {
             })}
             <li>
               <a
-                href={`${import.meta.env.BASE_URL}CITE-2026-Rulebook-v3.pdf`}
+                href={`${import.meta.env.BASE_URL}CITE-2026-Rulebook-v5.pdf`}
                 download="CITE 2026 Rulebook.pdf"
                 onClick={() => setMenuOpen(false)}
                 className={`flex w-full items-center justify-between px-2 py-3 text-left text-sm font-semibold text-white/70 transition-colors hover:text-white ${focusRing}`}
