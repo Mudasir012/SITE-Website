@@ -130,7 +130,7 @@ ALTER TABLE public.finance_invoices
   DROP CONSTRAINT IF EXISTS finance_invoices_liability_math;
 ALTER TABLE public.finance_invoices
   ADD CONSTRAINT finance_invoices_liability_math CHECK (
-    (scope = 'team' AND unit_fee_pkr_snapshot IS NOT NULL AND total_liability_snapshot_pkr = member_count_snapshot * unit_fee_pkr_snapshot)
+    (scope = 'team' AND unit_fee_pkr_snapshot IS NOT NULL AND total_liability_snapshot_pkr = unit_fee_pkr_snapshot)
     OR
     (scope = 'delegation' AND total_liability_snapshot_pkr > 0)
   );
@@ -319,6 +319,7 @@ BEGIN
         'is_billable', rw.is_billable,
         'billable_amount_pkr', CASE
           WHEN NOT rw.is_billable THEN 0
+          WHEN rw.registration_type = 'team' AND rw.is_leader = FALSE THEN 0
           WHEN rw.fee_resolution_status = 'resolved' AND rw.fee_amount_pkr IS NOT NULL THEN rw.fee_amount_pkr
           ELSE NULL
         END,
@@ -352,7 +353,8 @@ BEGIN
     count(*) FILTER (WHERE rw.status IN ('endorsed', 'approved'))::INTEGER,
     count(*) FILTER (WHERE rw.status IN ('pending', 'endorsed'))::INTEGER,
     count(*) FILTER (WHERE rw.status IN ('rejected', 'waitlisted'))::INTEGER,
-    coalesce(sum(rw.fee_amount_pkr) FILTER (WHERE rw.is_billable AND rw.fee_resolution_status = 'resolved'), 0)::INTEGER,
+    coalesce(sum(rw.fee_amount_pkr) FILTER (WHERE rw.is_billable AND rw.fee_resolution_status = 'resolved'
+      AND (rw.registration_type = 'solo' OR rw.is_leader = TRUE)), 0)::INTEGER,
     bool_or(rw.is_billable AND (rw.fee_resolution_status <> 'resolved' OR rw.fee_amount_pkr IS NULL OR rw.fee_amount_pkr <= 0))
   INTO
     v_roster,
@@ -373,7 +375,9 @@ BEGIN
       elem->>'event_slug' AS event_slug,
       elem->>'event_title' AS event_title,
       (elem->>'unit_fee_pkr')::INTEGER AS unit_fee_pkr,
-      elem->>'registration_type' AS registration_type
+      elem->>'registration_type' AS registration_type,
+      elem->>'team_id' AS team_id,
+      (elem->>'is_leader')::BOOLEAN AS is_leader
     FROM jsonb_array_elements(v_billable_roster) elem
   )
   SELECT coalesce(jsonb_agg(
@@ -383,8 +387,8 @@ BEGIN
       'unit_fee_pkr', grp.unit_fee_pkr,
       'team_members', grp.team_members,
       'solo_members', grp.solo_members,
-      'approved_count', grp.approved_count,
-      'subtotal_pkr', CASE WHEN grp.unit_fee_pkr IS NOT NULL THEN grp.approved_count * grp.unit_fee_pkr ELSE NULL END
+      'approved_count', grp.billing_units,
+      'subtotal_pkr', CASE WHEN grp.unit_fee_pkr IS NOT NULL THEN grp.billing_units * grp.unit_fee_pkr ELSE NULL END
     )
     ORDER BY grp.event_title
   ), '[]'::jsonb)
@@ -396,7 +400,9 @@ BEGIN
       max(br.unit_fee_pkr) AS unit_fee_pkr,
       count(*) FILTER (WHERE br.registration_type = 'team')::INTEGER AS team_members,
       count(*) FILTER (WHERE br.registration_type = 'solo')::INTEGER AS solo_members,
-      count(*)::INTEGER AS approved_count
+      -- Billing units: 1 per team (counted via distinct team_id) + 1 per solo person
+      (count(DISTINCT br.team_id) FILTER (WHERE br.registration_type = 'team' AND br.team_id IS NOT NULL)
+       + count(*) FILTER (WHERE br.registration_type = 'solo'))::INTEGER AS billing_units
     FROM billable_rows br
     GROUP BY br.event_slug
   ) grp;
