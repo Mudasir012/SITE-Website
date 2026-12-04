@@ -64,38 +64,6 @@ function referenceSearchPatterns(term) {
   return [`T-${padded}`, `P-${padded}`];
 }
 
-/**
- * Resolve a search term to team ids. Teams are matched on their stored
- * reference (T-001) and on the lead's name/email, so "T-001" and "Huzaifa's
- * team" both work. Registrations only store `team_id`, which is why this has to
- * happen in a separate query.
- */
-async function resolveTeamIdsForSearch(searchTerm) {
-  if (!supabase) return [];
-
-  const patterns = referenceSearchPatterns(searchTerm);
-  const clauses = [`leader_email.ilike.%${searchTerm}%`];
-
-  // Exact-ish reference matches, plus loose text matching for partial refs.
-  patterns.forEach((pattern) => clauses.push(`reference.eq.${pattern}`));
-  clauses.push(`reference.ilike.%${searchTerm}%`);
-
-  const { data, error } = await supabase
-    .from('teams')
-    .select('id')
-    .is('deleted_at', null)
-    .or(clauses.join(','))
-    .limit(200);
-
-  if (error) {
-    // A failed lookup must never break the main search.
-    console.warn('Team reference lookup failed:', error.message);
-    return [];
-  }
-
-  return (data || []).map((row) => row.id);
-}
-
 /** True when the term looks like a reference, used by the UI for hints. */
 export function looksLikeReference(term) {
   return referenceSearchPatterns(term).length > 0;
@@ -692,147 +660,107 @@ export const adminService = {
   },
 
   // ── Registrations Management ──
-  async getRegistrations({ search = '', status = 'all', eventSlug = 'all', page = 1, limit = 10, sortBy = 'created_at', sortOrder = 'desc', showDeleted = false } = {}) {
-    if (!supabase) return { items: [], total: 0, page: 1, totalPages: 1 };
-
-    let query = supabase.from('registrations').select('*', { count: 'exact' });
-
-    if (!showDeleted) {
-      query = query.is('deleted_at', null);
-    } else {
-      query = query.not('deleted_at', 'is', null);
+  // Filtering, counting and pagination all happen in Postgres. The table shows
+  // one row per entry (solo or team lead); team members are counted separately.
+  async getRegistrations({
+    search = '',
+    status = 'all',
+    eventSlug = 'all',
+    university = 'all',
+    entry = 'all',
+    page = 1,
+    limit = 10,
+    sortBy = 'created_at',
+    sortOrder = 'desc',
+  } = {}) {
+    if (!supabase) {
+      return {
+        items: [],
+        total: 0,
+        totalEntries: 0,
+        totalParticipants: 0,
+        page: 1,
+        totalPages: 1,
+      };
     }
 
-    if (status !== 'all') {
-      query = query.eq('status', status);
-    }
-
-    // Public registrations are keyed by event_slug, not the legacy event_id.
-    if (eventSlug !== 'all') {
-      query = query.eq('event_slug', eventSlug);
-    }
-
-    const searchTerm = safeFilterText(search);
-    if (searchTerm) {
-      // Two-stage search. A team reference (T-001) lives on the teams table, so
-      // it can never match a registration row directly — resolve team ids first,
-      // then include them in the registration filter.
-      const teamIds = await resolveTeamIdsForSearch(searchTerm);
-
-      // "t1", "T-1" and "T-001" should all find T-001, so the padded form is
-      // searched too. Without this only the exact stored string would match.
-      const referenceForms = referenceSearchPatterns(searchTerm);
-
-      const clauses = [
-        `full_name.ilike.%${searchTerm}%`,
-        `user_email.ilike.%${searchTerm}%`,
-        `university.ilike.%${searchTerm}%`,
-        `roll_number.ilike.%${searchTerm}%`,
-        `cnic.ilike.%${searchTerm}%`,
-        `event_name.ilike.%${searchTerm}%`,
-        `reference.ilike.%${searchTerm}%`,
-      ];
-
-      referenceForms.forEach((form) => clauses.push(`reference.ilike.%${form}%`));
-
-      // Only team LEADERS are listed in the table, so a team match resolves to
-      // its lead row rather than every member.
-      if (teamIds.length > 0) {
-        clauses.push(`team_id.in.(${teamIds.join(',')})`);
-      }
-
-      query = query.or(clauses.join(','));
-    }
-
-    query = query.order(sortBy, { ascending: sortOrder === 'asc' });
-
-    const from = (page - 1) * limit;
-    const to = from + limit - 1;
-    query = query.range(from, to);
-
-    const { data, count, error } = await query;
+    const { data, error } = await supabase.rpc('admin_list_registrations', {
+      p_search: String(search || '').trim(),
+      p_status: status,
+      p_event_slug: eventSlug,
+      p_university: university,
+      p_entry: entry,
+      p_sort_by: sortBy,
+      p_sort_order: sortOrder,
+      p_page: page,
+      p_limit: limit,
+    });
     if (error) throw error;
 
+    const payload = Array.isArray(data) ? data[0] : data;
+    const totalEntries = Number(payload?.total_entries) || 0;
+
     return {
-      items: data || [],
-      total: count || 0,
-      page,
-      totalPages: Math.ceil((count || 0) / limit) || 1,
+      items: Array.isArray(payload?.items) ? payload.items : [],
+      total: totalEntries,
+      totalEntries,
+      totalParticipants: Number(payload?.total_participants) || 0,
+      page: Number(payload?.page) || page,
+      totalPages: Number(payload?.total_pages) || 1,
+    };
+  },
+
+  /** Full institution list + status counts for the registrations filters. */
+  async getRegistrationFacets() {
+    if (!supabase) return { universities: [], counts: {}, totalEntries: 0 };
+
+    const { data, error } = await supabase.rpc('admin_registration_facets');
+    if (error) throw error;
+
+    const payload = Array.isArray(data) ? data[0] : data;
+    return {
+      universities: Array.isArray(payload?.universities) ? payload.universities : [],
+      counts: payload?.status_counts || {},
+      totalEntries: Number(payload?.total_entries) || 0,
     };
   },
 
   async updateRegistrationStatus(id, newStatus, customNotes = '') {
     if (!supabase) throw new Error('The admin portal is temporarily unavailable. Please try again shortly.');
-    const curAdmin = await this.getCurrentAdmin();
 
-    // Check capacity before approving
-    if (newStatus === 'approved') {
-      const { data: reg } = await supabase
-        .from('registrations')
-        .select('event_slug, event_name, full_name, user_email')
-        .eq('id', id)
-        .single();
-
-      if (reg?.event_slug) {
-        const { data: track } = await supabase
-          .from('event_tracks')
-          .select('capacity')
-          .eq('slug', reg.event_slug)
-          .is('deleted_at', null)
-          .maybeSingle();
-
-        const { count: approvedCount } = await supabase
-          .from('registrations')
-          .select('*', { count: 'exact', head: true })
-          .eq('event_slug', reg.event_slug)
-          .eq('status', 'approved')
-          .is('deleted_at', null);
-
-        if (track?.capacity && (approvedCount || 0) >= track.capacity) {
-          newStatus = 'waitlisted';
-          customNotes = (customNotes ? `${customNotes}\n` : '') + `[Auto-waitlisted: Event reached maximum capacity (${track.capacity})]`;
-        }
-      }
-    }
-
-    const updates = {
-      status: newStatus,
-      updated_at: new Date().toISOString(),
-    };
-    if (customNotes) updates.notes = customNotes;
-
-    const { data, error } = await supabase
-      .from('registrations')
-      .update(updates)
-      .eq('id', id)
-      .select()
-      .single();
-
+    // The RPC does the capacity check, status update and audit log atomically.
+    const { data, error } = await supabase.rpc('admin_review_registration', {
+      p_id: id,
+      p_status: newStatus,
+      p_notes: customNotes || null,
+    });
     if (error) throw error;
 
+    const result = Array.isArray(data) ? data[0] : data;
+
     // Confirmation email is delivered server-side so the browser never holds
-    // mail credentials. Only approved entries receive one.
-    if (newStatus === 'approved') {
-      await notifyDecisionOnce(id);
+    // mail credentials. Only approved entries receive one, and it must never
+    // block the UI after the status has already been saved.
+    if (result?.status === 'approved') {
+      void notifyDecisionOnce(id).catch((err) => {
+        console.warn('Could not send the decision email:', err);
+      });
     }
 
-    await logAudit(curAdmin?.email, 'UPDATE_REGISTRATION_STATUS', 'registration', id, { newStatus, notes: customNotes });
-    return data;
+    return result;
   },
 
   async bulkUpdateRegistrations(ids, newStatus) {
-    if (!supabase || !ids.length) return [];
-    const curAdmin = await this.getCurrentAdmin();
+    if (!supabase || !ids.length) return null;
 
-    const { data, error } = await supabase
-      .from('registrations')
-      .update({ status: newStatus, updated_at: new Date().toISOString() })
-      .in('id', ids)
-      .select();
-
+    // Expands selected team leads to every member and keeps capacity gating.
+    const { data, error } = await supabase.rpc('admin_bulk_review_registrations', {
+      p_ids: ids,
+      p_status: newStatus,
+    });
     if (error) throw error;
-    await logAudit(curAdmin?.email, 'BULK_UPDATE_REGISTRATIONS', 'registration', 'bulk', { count: ids.length, newStatus });
-    return data || [];
+
+    return Array.isArray(data) ? data[0] : data;
   },
 
   async softDeleteRegistration(id) {
@@ -1044,71 +972,24 @@ export const adminService = {
       throw new Error('Only approve, waitlist or reject is allowed here.');
     }
 
-    const curAdmin = await this.getCurrentAdmin();
-
-    const { data: team } = await supabase
-      .from('teams')
-      .select('*')
-      .eq('id', teamId)
-      .maybeSingle();
-
-    if (!team) throw new Error('Team not found.');
-
-    let finalStatus = status;
-    let autoNote = '';
-
-    // Team approval is capacity-gated exactly like a single participant.
-    if (status === 'approved' && team.event_slug) {
-      const { data: track } = await supabase
-        .from('event_tracks')
-        .select('capacity')
-        .eq('slug', team.event_slug)
-        .is('deleted_at', null)
-        .maybeSingle();
-
-      const { count: approvedCount } = await supabase
-        .from('registrations')
-        .select('*', { count: 'exact', head: true })
-        .eq('event_slug', team.event_slug)
-        .eq('status', 'approved')
-        .is('deleted_at', null);
-
-      const size = Number(team.member_count) || 1;
-
-      if (track?.capacity && (approvedCount || 0) + size > track.capacity) {
-        finalStatus = 'waitlisted';
-        autoNote = `[Auto-waitlisted: Event reached maximum capacity (${track.capacity})]`;
-      }
-    }
-
-    const updates = { status: finalStatus, updated_at: new Date().toISOString() };
-    const combinedNotes = [notes, autoNote].filter(Boolean).join('\n');
-    if (combinedNotes) updates.notes = combinedNotes;
-
-    const { error } = await supabase.from('teams').update(updates).eq('id', teamId);
+    // One transaction moves the team, every member, and the audit entry.
+    const { data, error } = await supabase.rpc('admin_review_team', {
+      p_team_id: teamId,
+      p_status: status,
+      p_notes: notes || null,
+    });
     if (error) throw error;
 
-    const { data: members } = await supabase
-      .from('registrations')
-      .update({ status: finalStatus, updated_at: new Date().toISOString() })
-      .eq('team_id', teamId)
-      .is('deleted_at', null)
-      .select();
-
-    await logAudit(curAdmin?.email, 'UPDATE_TEAM_STATUS', 'team', teamId, {
-      status: finalStatus,
-      requestedStatus: status,
-      team: team.reference || null,
-      members: (members || []).length,
-    });
+    const result = Array.isArray(data) ? data[0] : data;
 
     // Only the team lead receives the decision email — server-side delivery.
-    if (finalStatus === 'approved') {
-      const lead = (members || []).find((m) => m.is_leader) || (members || [])[0];
-      if (lead?.id) await notifyDecisionOnce(lead.id);
+    if (result?.status === 'approved' && result?.lead_registration_id) {
+      void notifyDecisionOnce(result.lead_registration_id).catch((err) => {
+        console.warn('Could not send the decision email:', err);
+      });
     }
 
-    return { ...team, ...updates };
+    return result;
   },
 
   /**

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Search,
   Download,
@@ -13,18 +13,44 @@ import {
   ChevronRight,
   UserCheck,
   Award,
+  X,
 } from 'lucide-react';
 import { adminService } from '../../lib/supabase';
 import { mergeTracks } from '../../lib/tracks';
-import { teamRefFromId, personRef } from '../../lib/references';
+import { personRef } from '../../lib/references';
 import PagePanel from '../../components/PagePanel.jsx';
 import ConfirmationModal from './ConfirmationModal';
 
+/** Page numbers with first/last and ellipses, capped to a compact strip. */
+function buildPageNumbers(current, total) {
+  if (total <= 1) return [1];
+
+  const pages = [];
+  const start = Math.max(1, current - 2);
+  const end = Math.min(total, current + 2);
+
+  if (start > 1) {
+    pages.push(1);
+    if (start > 2) pages.push('start-ellipsis');
+  }
+
+  for (let page = start; page <= end; page += 1) pages.push(page);
+
+  if (end < total) {
+    if (end < total - 1) pages.push('end-ellipsis');
+    pages.push(total);
+  }
+
+  return pages;
+}
+
 export default function AdminRegistrations({ initialFilterStatus = 'all', onNavigateToReports }) {
   const [registrations, setRegistrations] = useState([]);
-  const [ambassadors, setAmbassadors] = useState([]);
+  const [facets, setFacets] = useState({ universities: [], counts: {}, totalEntries: 0 });
   const [tracks, setTracks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState(initialFilterStatus);
   const [eventFilter, setEventFilter] = useState('all');
@@ -36,8 +62,10 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   const [limit, setLimit] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
-  const [endorsedCount, setEndorsedCount] = useState(0);
-  const [teamRefMap, setTeamRefMap] = useState(() => new Map());
+  const [totalParticipants, setTotalParticipants] = useState(0);
+  const [actionPendingId, setActionPendingId] = useState(null);
+  const [toast, setToast] = useState(null);
+  const requestRef = useRef(0);
 
   const [selectedIds, setSelectedIds] = useState([]);
   const [activeParticipant, setActiveParticipant] = useState(null);
@@ -52,77 +80,191 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     isDestructive: false,
   });
 
-  const loadData = async () => {
+  const refreshFacets = useCallback(async () => {
     try {
-      setLoading(true);
-      const [regData, trackRows, ambassadorList, pendingEndorsements, teamRows] = await Promise.all([
-        adminService.getRegistrations({
-          search,
-          status: statusFilter,
-          eventSlug: eventFilter,
-          page,
-          limit,
-          sortBy,
-          sortOrder,
-        }),
-        adminService.getTrackOverrides(),
-        adminService.getAmbassadors(),
-        adminService.getEndorsedCount().catch(() => 0),
-        adminService.getTeamReferences().catch(() => []),
-      ]);
+      setFacets(await adminService.getRegistrationFacets());
+    } catch (err) {
+      console.warn('Could not refresh registration filters:', err);
+    }
+  }, []);
 
-      setRegistrations(regData.items);
-      setTotalPages(regData.totalPages);
-      setTotalCount(regData.total);
-      setTracks(mergeTracks(trackRows));
-      setAmbassadors(ambassadorList);
-      setEndorsedCount(pendingEndorsements);
-      // id -> { reference } so team rows can show their T-number.
-      setTeamRefMap(new Map(teamRows.map((t) => [t.id, t])));
+  const loadRegistrations = useCallback(async ({ silent = false } = {}) => {
+    const requestId = ++requestRef.current;
+    if (silent) setRefreshing(true);
+    else setLoading(true);
+
+    try {
+      const data = await adminService.getRegistrations({
+        search,
+        status: statusFilter,
+        eventSlug: eventFilter,
+        university: universityFilter,
+        entry: entryFilter,
+        page,
+        limit,
+        sortBy,
+        sortOrder,
+      });
+
+      // A newer request started while this one was in flight.
+      if (requestId !== requestRef.current) return;
+
+      // If the current page fell past the end after a filter change, clamp it.
+      if (data.totalPages < page) {
+        setPage(data.totalPages);
+        return;
+      }
+
+      setRegistrations(data.items);
+      setTotalPages(data.totalPages);
+      setTotalCount(data.total);
+      setTotalParticipants(data.totalParticipants);
       setSelectedIds([]);
     } catch (err) {
-      console.error('Error fetching registrations from Supabase:', err);
+      if (requestId === requestRef.current) {
+        console.error('Error fetching registrations from Supabase:', err);
+        setToast({
+          type: 'error',
+          message: err?.message || 'Could not load registrations. Please try again.',
+        });
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  };
+  }, [search, statusFilter, eventFilter, universityFilter, entryFilter, sortBy, sortOrder, page, limit]);
+
+  // Static lookups: loaded once, not on every page or filter change.
+  useEffect(() => {
+    let active = true;
+
+    (async () => {
+      try {
+        const [trackRows, facetData] = await Promise.all([
+          adminService.getTrackOverrides(),
+          adminService.getRegistrationFacets(),
+        ]);
+        if (!active) return;
+        setTracks(mergeTracks(trackRows));
+        setFacets(facetData);
+      } catch (err) {
+        console.warn('Could not load registration lookups:', err);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Keep the status filter in sync when the portal deep-links to a status.
+  useEffect(() => {
+    setStatusFilter(initialFilterStatus);
+    setPage(1);
+  }, [initialFilterStatus]);
+
+  // Wait for typing to settle before querying.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   useEffect(() => {
-    loadData();
-  }, [search, statusFilter, eventFilter, sortBy, sortOrder, page, limit]);
+    loadRegistrations();
+  }, [loadRegistrations]);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const handleStatusChange = async (id, status, notes = '') => {
+    const target = registrations.find((reg) => reg.id === id);
+    if (!target) return;
+
+    setActionPendingId(id);
+
     try {
       // A team decision must move every member, not just the lead's row.
-      const target = registrations.find((reg) => reg.id === id);
+      const result = target.team_id
+        ? await adminService.reviewTeamAsAdmin(target.team_id, status, notes)
+        : await adminService.updateRegistrationStatus(id, status, notes);
 
-      if (target?.team_id) {
-        await adminService.reviewTeamAsAdmin(target.team_id, status, notes);
-      } else {
-        await adminService.updateRegistrationStatus(id, status, notes);
-      }
+      const finalStatus = result?.status || status;
 
-      await loadData();
-      if (activeParticipant && activeParticipant.id === id) {
-        setActiveParticipant(prev => ({ ...prev, status }));
-      }
+      // Optimistically update every row for this entry (team rows share team_id).
+      setRegistrations((prev) =>
+        prev.map((reg) => {
+          const sameEntry = target.team_id ? reg.team_id === target.team_id : reg.id === id;
+          return sameEntry ? { ...reg, status: finalStatus } : reg;
+        })
+      );
+
+      setActiveParticipant((prev) => {
+        if (!prev) return prev;
+        const sameEntry = target.team_id ? prev.team_id === target.team_id : prev.id === id;
+        return sameEntry ? { ...prev, status: finalStatus } : prev;
+      });
+
+      setActiveTeamMembers((prev) => prev.map((member) => ({ ...member, status: finalStatus })));
+
+      setToast({
+        type: result?.auto_waitlisted ? 'warning' : 'success',
+        message: result?.auto_waitlisted
+          ? `Approved, but auto-waitlisted because ${getEventTitle(target)} is at capacity.`
+          : `${target.team_id ? 'Team' : 'Registration'} marked ${finalStatus}.${
+              finalStatus === 'approved' ? ' Confirmation email is being sent.' : ''
+            }`,
+      });
+
+      // Reconcile with the server in the background without blocking the row.
+      void refreshFacets();
+      void loadRegistrations({ silent: true });
     } catch (err) {
       console.error('Error updating registration:', err);
-      alert(err?.message || 'Unable to update this registration. Please try again.');
+      setToast({
+        type: 'error',
+        message: err?.message || 'Unable to update this registration. Please try again.',
+      });
+    } finally {
+      setActionPendingId(null);
     }
   };
 
   const triggerBulkAction = (actionStatus) => {
     if (!selectedIds.length) return;
+    const selectedCount = selectedIds.length;
     setConfirmModal({
       isOpen: true,
       title: `Bulk ${actionStatus.toUpperCase()} Registrations`,
-      message: `Set the status of ${selectedIds.length} registration(s) to "${actionStatus}"?`,
+      message: `Set the status of ${selectedCount} selected entr${selectedCount === 1 ? 'y' : 'ies'} to "${actionStatus}"? Team selections update every member.`,
       isDestructive: actionStatus === 'rejected',
       action: async () => {
-        await adminService.bulkUpdateRegistrations(selectedIds, actionStatus);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-        loadData();
+        try {
+          const result = await adminService.bulkUpdateRegistrations(selectedIds, actionStatus);
+          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+          setSelectedIds([]);
+          setToast({
+            type: actionStatus === 'rejected' ? 'warning' : 'success',
+            message: `Bulk action applied to ${result?.teams || 0} team(s) and ${result?.solos || 0} solo entr${result?.solos === 1 ? 'y' : 'ies'}.`,
+          });
+          void refreshFacets();
+          void loadRegistrations({ silent: true });
+        } catch (err) {
+          console.error('Error updating registrations:', err);
+          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+          setToast({
+            type: 'error',
+            message: err?.message || 'Bulk update failed. Please try again.',
+          });
+        }
       },
     });
   };
@@ -134,10 +276,22 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
       message: `Are you sure you want to soft-delete the registration for "${name}"? You can restore it anytime from Safety & Trash.`,
       isDestructive: true,
       action: async () => {
-        await adminService.softDeleteRegistration(id);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-        if (activeParticipant) setActiveParticipant(null);
-        loadData();
+        try {
+          await adminService.softDeleteRegistration(id);
+          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+          setRegistrations((prev) => prev.filter((reg) => reg.id !== id));
+          if (activeParticipant) setActiveParticipant(null);
+          setToast({ type: 'success', message: 'Registration moved to trash.' });
+          void refreshFacets();
+          void loadRegistrations({ silent: true });
+        } catch (err) {
+          console.error('Error deleting registration:', err);
+          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+          setToast({
+            type: 'error',
+            message: err?.message || 'Could not move this registration to trash.',
+          });
+        }
       },
     });
   };
@@ -147,10 +301,10 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   const openReports = () => onNavigateToReports?.();
 
   const toggleSelectAll = () => {
-    if (selectedIds.length === visibleRows.length) {
+    if (selectedIds.length === registrations.length) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(visibleRows.map(r => r.id));
+      setSelectedIds(registrations.map((r) => r.id));
     }
   };
 
@@ -166,26 +320,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     return track ? track.name : (reg.event_name || reg.event_slug || 'Track Event');
   };
 
-  const getReviewerName = (reg) => {
-    if (!reg?.ambassador_reviewed_by) return '';
-    const amb = ambassadors.find(a => a.id === reg.ambassador_reviewed_by);
-    return amb?.full_name || amb?.referral_code || '';
-  };
-
-  // Only show the team lead as the row; members appear in the detail modal.
-  // A solo entry is its own row.
-  const visibleRows = useMemo(() => {
-    const filtered = registrations.filter((reg) => {
-      if (universityFilter !== 'all') {
-        if (String(reg.university || '').trim() !== universityFilter) return false;
-      }
-      if (entryFilter === 'solo' && reg.team_id) return false;
-      if (entryFilter === 'team' && !reg.team_id) return false;
-      return true;
-    });
-
-    return filtered.filter((reg) => !reg.team_id || reg.is_leader);
-  }, [registrations, universityFilter, entryFilter]);
+  const getReviewerName = (reg) => reg?.reviewer_name || reg?.reviewer_referral || '';
 
   // Member rows for a selected team, used by the detail modal.
   const teamMembers = activeTeamMembers;
@@ -204,14 +339,16 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     }
   };
 
-  const universityOptions = useMemo(() => {
-    const names = new Set();
-    registrations.forEach((reg) => {
-      const name = String(reg.university || '').trim();
-      if (name) names.add(name);
-    });
-    return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [registrations]);
+  const universityOptions = useMemo(
+    () =>
+      (facets.universities || [])
+        .map((item) => (typeof item === 'string' ? item : item.name))
+        .filter(Boolean),
+    [facets.universities]
+  );
+
+  const endorsedCount = Number(facets.counts?.endorsed) || 0;
+  const pageNumbers = useMemo(() => buildPageNumbers(page, totalPages), [page, totalPages]);
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -254,9 +391,10 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   if (activeParticipant) {
     // Both pending and endorsed entries still need an admin decision.
     const canDecide = ['pending', 'endorsed'].includes(activeParticipant.status);
+    const isBusy = actionPendingId === activeParticipant.id;
     const isTeamEntry = Boolean(activeParticipant.team_id);
     const teamReference = isTeamEntry
-      ? teamRefFromId(teamRefMap, activeParticipant.team_id)
+      ? activeParticipant.team_reference || 'Team'
       : null;
     const participantReference = personRef(activeParticipant);
 
@@ -276,7 +414,9 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
         title={teamReference || activeParticipant.full_name}
         subtitle={
           isTeamEntry
-            ? `Led by ${activeParticipant.full_name} · ${getEventTitle(activeParticipant)} · ${teamMembers.length} members`
+            ? `Led by ${activeParticipant.full_name} · ${getEventTitle(activeParticipant)} · ${
+                teamMembers.length || activeParticipant.team_member_count || 0
+              } members`
             : `${getEventTitle(activeParticipant)} · solo entry`
         }
         actions={getStatusBadge(activeParticipant.status)}
@@ -315,7 +455,9 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
 
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                {isTeamEntry ? `Team roster (${teamMembers.length})` : 'Entry'}
+                {isTeamEntry
+                  ? `Team roster (${teamMembers.length || activeParticipant.team_member_count || 0})`
+                  : 'Entry'}
               </h2>
 
               {isTeamEntry ? (
@@ -408,21 +550,28 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                 <div className="mt-4 space-y-2">
                   <button
                     onClick={() => handleStatusChange(activeParticipant.id, 'approved', internalNote)}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700"
+                    disabled={isBusy}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-50"
                   >
-                    <CheckCircle className="h-4 w-4" />
+                    {isBusy ? (
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCircle className="h-4 w-4" />
+                    )}
                     Approve {isTeamEntry ? 'team' : 'participant'}
                   </button>
                   <button
                     onClick={() => handleStatusChange(activeParticipant.id, 'waitlisted', internalNote)}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-indigo-700"
+                    disabled={isBusy}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:pointer-events-none disabled:opacity-50"
                   >
                     <AlertTriangle className="h-4 w-4" />
                     Move to waitlist
                   </button>
                   <button
                     onClick={() => handleStatusChange(activeParticipant.id, 'rejected', internalNote)}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-rose-700"
+                    disabled={isBusy}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-rose-700 disabled:pointer-events-none disabled:opacity-50"
                   >
                     <XCircle className="h-4 w-4" />
                     Reject {isTeamEntry ? 'team' : 'participant'}
@@ -443,7 +592,8 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               </h2>
               <button
                 onClick={() => handleSoftDelete(activeParticipant.id, activeParticipant.full_name)}
-                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100"
+                disabled={isBusy}
+                className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 py-2.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100 disabled:pointer-events-none disabled:opacity-50"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Move to trash
@@ -467,8 +617,13 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
             <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
               <span>Registrations Management</span>
               <span className="text-xs font-mono font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full border border-slate-200">
-                {totalCount} Total
+                {totalCount} {totalCount === 1 ? 'Entry' : 'Entries'}
               </span>
+              {totalParticipants > totalCount && (
+                <span className="text-xs font-mono font-bold bg-sky-50 text-sky-700 px-2.5 py-0.5 rounded-full border border-sky-200">
+                  {totalParticipants} Participants
+                </span>
+              )}
             </h2>
             <p className="text-xs text-slate-500 mt-1">
               Filter applicants, inspect details, approve or waitlist participants, and export verified rosters.
@@ -484,11 +639,14 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               <span>Export via Reports</span>
             </button>
             <button
-              onClick={loadData}
+              onClick={() => {
+                void loadRegistrations({ silent: true });
+                void refreshFacets();
+              }}
               className="p-2 text-slate-500 hover:text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors shadow-sm"
               title="Refresh Records"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${loading || refreshing ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
@@ -499,12 +657,22 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
             <input
               type="text"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search name, email, team ID (T-001), participant ID (P-001)…"
               title="Team and participant reference numbers are searchable"
-              className="w-full bg-white border border-slate-200 rounded-xl py-2 pl-9 pr-3 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 shadow-sm transition-all"
+              className="w-full bg-white border border-slate-200 rounded-xl py-2 pl-9 pr-8 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 shadow-sm transition-all"
             />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => setSearchInput('')}
+                className="absolute right-2.5 top-2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                aria-label="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           <div>
@@ -540,7 +708,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
           <div>
             <select
               value={universityFilter}
-              onChange={(e) => setUniversityFilter(e.target.value)}
+              onChange={(e) => { setUniversityFilter(e.target.value); setPage(1); }}
               className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs text-slate-700 focus:outline-none focus:border-slate-900 shadow-sm font-medium"
             >
               <option value="all">All Institutions</option>
@@ -559,7 +727,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               <button
                 key={option.value}
                 type="button"
-                onClick={() => setEntryFilter(option.value)}
+                onClick={() => { setEntryFilter(option.value); setPage(1); }}
                 aria-pressed={entryFilter === option.value}
                 className={`flex-1 rounded-lg px-2 py-1.5 font-bold transition-colors ${
                   entryFilter === option.value
@@ -579,6 +747,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                 const [sb, so] = e.target.value.split('-');
                 setSortBy(sb);
                 setSortOrder(so);
+                setPage(1);
               }}
               className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs text-slate-700 focus:outline-none focus:border-slate-900 shadow-sm font-medium"
             >
@@ -596,7 +765,9 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
           <div className="bg-slate-900 text-white rounded-xl px-4 py-2.5 flex items-center justify-between animate-fadeIn text-xs shadow-md">
             <div className="flex items-center gap-2 font-bold text-amber-300">
               <UserCheck className="w-4 h-4" />
-              <span>{selectedIds.length} item(s) selected</span>
+              <span>
+                {selectedIds.length} {selectedIds.length === 1 ? 'entry' : 'entries'} selected
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -634,7 +805,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                 <th className="py-3.5 px-4 w-10 text-center">
                   <input
                     type="checkbox"
-                    checked={visibleRows.length > 0 && selectedIds.length === visibleRows.length}
+                    checked={registrations.length > 0 && selectedIds.length === registrations.length}
                     onChange={toggleSelectAll}
                     className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
                   />
@@ -648,7 +819,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? (
+              {loading && registrations.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
@@ -657,15 +828,16 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                     </div>
                   </td>
                 </tr>
-              ) : visibleRows.length === 0 ? (
+              ) : registrations.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-400">
                     No registrations found.
                   </td>
                 </tr>
               ) : (
-                visibleRows.map((reg) => {
+                registrations.map((reg) => {
                   const isSelected = selectedIds.includes(reg.id);
+                  const isBusy = actionPendingId === reg.id;
                   return (
                     <tr
                       key={reg.id}
@@ -683,10 +855,12 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900">
-                          {reg.team_id ? teamRefFromId(teamRefMap, reg.team_id) : reg.full_name}
+                          {reg.team_id ? reg.team_reference || 'Team' : reg.full_name}
                         </div>
                         <div className="text-[11px] text-slate-400 font-mono">
-                          {reg.team_id ? `${reg.full_name} (lead)` : reg.user_email}
+                          {reg.team_id
+                            ? `${reg.full_name}${reg.is_leader ? ' (lead)' : ' (team)'}`
+                            : reg.user_email}
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
@@ -716,7 +890,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                           )}
                           <span className="text-slate-500 text-[11px]">
                             {reg.team_id
-                              ? `${registrations.filter((m) => m.team_id === reg.team_id).length} members`
+                              ? `${reg.team_member_count || 1} member${(reg.team_member_count || 1) === 1 ? '' : 's'}`
                               : 'Individual'}
                           </span>
                         </div>
@@ -746,16 +920,22 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                           {reg.status !== 'approved' && (
                             <button
                               onClick={() => handleStatusChange(reg.id, 'approved')}
-                              className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors border border-emerald-200"
+                              disabled={isBusy}
+                              className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors border border-emerald-200 disabled:opacity-40"
                               title="Approve"
                             >
-                              <CheckCircle className="w-3.5 h-3.5" />
+                              {isBusy ? (
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <CheckCircle className="w-3.5 h-3.5" />
+                              )}
                             </button>
                           )}
                           {reg.status !== 'rejected' && (
                             <button
                               onClick={() => handleStatusChange(reg.id, 'rejected')}
-                              className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors border border-rose-200"
+                              disabled={isBusy}
+                              className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors border border-rose-200 disabled:opacity-40"
                               title="Reject"
                             >
                               <XCircle className="w-3.5 h-3.5" />
@@ -763,7 +943,8 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                           )}
                           <button
                             onClick={() => handleSoftDelete(reg.id, reg.full_name)}
-                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition-colors"
+                            disabled={isBusy}
+                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition-colors disabled:opacity-40"
                             title="Move to Trash"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -780,7 +961,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
 
         {/* Pagination Strip */}
         <div className="bg-slate-50 border-t border-slate-200 px-4 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 text-slate-500">
+          <div className="flex flex-wrap items-center gap-2 text-slate-500">
             <span>Rows per page:</span>
             <select
               value={limit}
@@ -790,33 +971,89 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               <option value={10}>10</option>
               <option value={25}>25</option>
               <option value={50}>50</option>
+              <option value={100}>100</option>
             </select>
-            <span>of {totalCount} records</span>
+            <span>
+              {totalCount === 0
+                ? '0 entries'
+                : `Showing ${(page - 1) * limit + 1}–${Math.min(page * limit, totalCount)} of ${totalCount} entries`}
+              {totalParticipants > totalCount ? ` · ${totalParticipants} participants` : ''}
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
             <span className="text-slate-500 font-medium">
               Page {page} of {totalPages}
             </span>
-            <div className="inline-flex rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <div className="inline-flex overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <button
                 disabled={page <= 1}
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-                className="p-1.5 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="p-1.5 text-slate-600 transition-colors hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-30"
+                aria-label="Previous page"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="h-4 w-4" />
               </button>
+
+              {pageNumbers.map((pageNumber) =>
+                typeof pageNumber === 'number' ? (
+                  <button
+                    key={pageNumber}
+                    onClick={() => setPage(pageNumber)}
+                    aria-current={pageNumber === page ? 'page' : undefined}
+                    className={`min-w-[2rem] border-l border-slate-200 px-2 py-1.5 text-xs font-semibold transition-colors ${
+                      pageNumber === page
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {pageNumber}
+                  </button>
+                ) : (
+                  <span
+                    key={pageNumber}
+                    className="border-l border-slate-200 px-2 py-1.5 text-xs text-slate-400"
+                  >
+                    …
+                  </span>
+                )
+              )}
+
               <button
                 disabled={page >= totalPages}
-                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                className="p-1.5 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:pointer-events-none transition-colors border-l border-slate-200"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="border-l border-slate-200 p-1.5 text-slate-600 transition-colors hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-30"
+                aria-label="Next page"
               >
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="h-4 w-4" />
               </button>
             </div>
           </div>
         </div>
       </div>
+
+      {toast && (
+        <div
+          role="status"
+          className={`fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-2 rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg ${
+            toast.type === 'error'
+              ? 'border-rose-200 bg-rose-50 text-rose-800'
+              : toast.type === 'warning'
+                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+          }`}
+        >
+          <span className="flex-1">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="rounded p-0.5 opacity-60 transition-opacity hover:opacity-100"
+            aria-label="Dismiss notification"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       <ConfirmationModal
         isOpen={confirmModal.isOpen}

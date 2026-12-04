@@ -72,6 +72,11 @@ Run these files once in the Supabase SQL Editor, in this order:
 11. `supabase/track-schedule.sql` — fills `start_date`, `end_date`, and `venue`
     for every track so confirmation emails quote real details instead of
     placeholder text. Safe to re-run; admin edits are never overwritten.
+12. `supabase/admin-registrations.sql` — moves the admin Registrations list,
+    institution/entry filters, counts and pagination into Postgres, and adds
+    atomic review RPCs for single entries, teams and bulk actions. It relies on
+    `public.is_admin()` from `supabase/harden-admin.sql`, which is already
+    present in projects that use the admin portal.
 
 The anon key still cannot read or write the registration tables directly. Fresh
 projects can run `supabase/schema.sql` instead, which includes all of the above.
