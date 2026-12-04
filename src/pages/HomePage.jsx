@@ -20,10 +20,12 @@ const pad = (value) => String(value).padStart(2, '0');
 const FEATURED_SLUGS = ['ai-ml', 'gta-6', 'ui-ux-design', 'web-development', 'mafia-wars', 'tekken-8'];
 
 const dayMoments = [
+  eventSchedule.sessions.find((session) => session.title.startsWith('Reporting')),
   eventSchedule.sessions.find((session) => session.title.startsWith('Registration')),
-  eventSchedule.sessions.find((session) => session.title.startsWith('Team Formation')),
-  eventSchedule.sessions.find((session) => session.title.startsWith('Competitions Officially')),
-  eventSchedule.sessions.find((session) => session.title.startsWith('Grand Finale')),
+  eventSchedule.sessions.find((session) => session.title.startsWith('Opening')),
+  eventSchedule.sessions.find((session) => session.title.startsWith('Events Begin')),
+  eventSchedule.sessions.find((session) => session.title.startsWith('Closing Judging')),
+  eventSchedule.sessions.find((session) => session.title.startsWith('Closing Ceremony')),
 ].filter(Boolean);
 
 function useCountdown(target) {
