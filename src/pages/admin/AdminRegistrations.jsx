@@ -36,6 +36,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   const [limit, setLimit] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const [allUniversities, setAllUniversities] = useState([]);
   const [endorsedCount, setEndorsedCount] = useState(0);
   const [teamRefMap, setTeamRefMap] = useState(() => new Map());
 
@@ -60,6 +61,8 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
           search,
           status: statusFilter,
           eventSlug: eventFilter,
+          university: universityFilter,
+          entryType: entryFilter,
           page,
           limit,
           sortBy,
@@ -89,7 +92,20 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
 
   useEffect(() => {
     loadData();
-  }, [search, statusFilter, eventFilter, sortBy, sortOrder, page, limit]);
+  }, [search, statusFilter, eventFilter, universityFilter, entryFilter, sortBy, sortOrder, page, limit]);
+
+  // Load the full university list once at mount — never re-fetches when filters
+  // change, so the dropdown never collapses after selecting an institution.
+  useEffect(() => {
+    adminService.getRegistrations({ limit: 2000, sortBy: 'university', sortOrder: 'asc' })
+      .then(({ items }) => {
+        const names = Array.from(
+          new Set((items || []).map((r) => String(r.university || '').trim()).filter(Boolean))
+        ).sort((a, b) => a.localeCompare(b));
+        setAllUniversities(names);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleStatusChange = async (id, status, notes = '') => {
     try {
@@ -172,20 +188,11 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     return amb?.full_name || amb?.referral_code || '';
   };
 
-  // Only show the team lead as the row; members appear in the detail modal.
-  // A solo entry is its own row.
+  // Server handles all filtering. Only hide non-leader team members from the
+  // table (they appear in the detail panel) — this is display-only, not filtering.
   const visibleRows = useMemo(() => {
-    const filtered = registrations.filter((reg) => {
-      if (universityFilter !== 'all') {
-        if (String(reg.university || '').trim() !== universityFilter) return false;
-      }
-      if (entryFilter === 'solo' && reg.team_id) return false;
-      if (entryFilter === 'team' && !reg.team_id) return false;
-      return true;
-    });
-
-    return filtered.filter((reg) => !reg.team_id || reg.is_leader);
-  }, [registrations, universityFilter, entryFilter]);
+    return registrations.filter((reg) => !reg.team_id || reg.is_leader);
+  }, [registrations]);
 
   // Member rows for a selected team, used by the detail modal.
   const teamMembers = activeTeamMembers;
@@ -204,14 +211,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     }
   };
 
-  const universityOptions = useMemo(() => {
-    const names = new Set();
-    registrations.forEach((reg) => {
-      const name = String(reg.university || '').trim();
-      if (name) names.add(name);
-    });
-    return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [registrations]);
+  const universityOptions = allUniversities;
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -540,7 +540,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
           <div>
             <select
               value={universityFilter}
-              onChange={(e) => setUniversityFilter(e.target.value)}
+              onChange={(e) => { setUniversityFilter(e.target.value); setPage(1); }}
               className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs text-slate-700 focus:outline-none focus:border-slate-900 shadow-sm font-medium"
             >
               <option value="all">All Institutions</option>
@@ -559,7 +559,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               <button
                 key={option.value}
                 type="button"
-                onClick={() => setEntryFilter(option.value)}
+                onClick={() => { setEntryFilter(option.value); setPage(1); }}
                 aria-pressed={entryFilter === option.value}
                 className={`flex-1 rounded-lg px-2 py-1.5 font-bold transition-colors ${
                   entryFilter === option.value
@@ -790,6 +790,9 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               <option value={10}>10</option>
               <option value={25}>25</option>
               <option value={50}>50</option>
+              <option value={100}>100</option>
+              <option value={200}>200</option>
+              <option value={300}>300</option>
             </select>
             <span>of {totalCount} records</span>
           </div>
@@ -801,8 +804,16 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
             <div className="inline-flex rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
               <button
                 disabled={page <= 1}
+                onClick={() => setPage(1)}
+                className="px-2 py-1.5 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:pointer-events-none transition-colors text-[11px] font-bold"
+                title="First page"
+              >
+                «
+              </button>
+              <button
+                disabled={page <= 1}
                 onClick={() => setPage(p => Math.max(1, p - 1))}
-                className="p-1.5 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                className="p-1.5 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:pointer-events-none transition-colors border-l border-slate-200"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -812,6 +823,14 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                 className="p-1.5 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:pointer-events-none transition-colors border-l border-slate-200"
               >
                 <ChevronRight className="w-4 h-4" />
+              </button>
+              <button
+                disabled={page >= totalPages}
+                onClick={() => setPage(totalPages)}
+                className="px-2 py-1.5 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:pointer-events-none transition-colors border-l border-slate-200 text-[11px] font-bold"
+                title="Last page"
+              >
+                »
               </button>
             </div>
           </div>

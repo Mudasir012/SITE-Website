@@ -692,7 +692,7 @@ export const adminService = {
   },
 
   // ── Registrations Management ──
-  async getRegistrations({ search = '', status = 'all', eventSlug = 'all', page = 1, limit = 10, sortBy = 'created_at', sortOrder = 'desc', showDeleted = false } = {}) {
+  async getRegistrations({ search = '', status = 'all', eventSlug = 'all', university = 'all', entryType = 'all', page = 1, limit = 10, sortBy = 'created_at', sortOrder = 'desc', showDeleted = false } = {}) {
     if (!supabase) return { items: [], total: 0, page: 1, totalPages: 1 };
 
     let query = supabase.from('registrations').select('*', { count: 'exact' });
@@ -710,6 +710,23 @@ export const adminService = {
     // Public registrations are keyed by event_slug, not the legacy event_id.
     if (eventSlug !== 'all') {
       query = query.eq('event_slug', eventSlug);
+    }
+
+    // University filter — case-insensitive exact match (ilike with no wildcards)
+    if (university !== 'all') {
+      query = query.ilike('university', university);
+    }
+
+    // Entry type filter.
+    // Always exclude non-leader team members from the main listing — they appear
+    // in the detail panel. This keeps the count accurate: 1 row = 1 entry.
+    if (entryType === 'solo') {
+      query = query.is('team_id', null);
+    } else if (entryType === 'team') {
+      query = query.not('team_id', 'is', null).eq('is_leader', true);
+    } else {
+      // 'all' — show one row per entry: solo rows + team leader rows only
+      query = query.or('team_id.is.null,is_leader.eq.true');
     }
 
     const searchTerm = safeFilterText(search);

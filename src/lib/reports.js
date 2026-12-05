@@ -112,28 +112,55 @@ function applyFilters(rows, filters = {}) {
 }
 
 // ── 1. Registration master ────────────────────────────────────────────────
-// One row per person, so a team appears as separate members.
+// One row per ENTRY: solo = 1 row, team = 1 row (lead row) with members embedded.
 export function buildMasterReport(data) {
-  return data.filtered
+  const rows = data.filtered
     .slice()
-    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-    .map((row) => ({
-      id: row.id,
-      reference: row.reference,
-      participant: row.full_name,
-      email: row.user_email,
-      phone: row.phone,
-      cnic: row.cnic || '',
-      institution: row.university || '',
-      track: row.trackTitle,
-      role: row.isTeamEntry ? (row.is_leader ? 'Team lead' : 'Team member') : 'Solo',
-      teamReference: row.teamReference,
-      teamSize: row.teamSize,
-      ambassador: row.ambassadorName,
-      status: row.status,
-      endorsedAt: row.ambassador_reviewed_at || '',
-      registeredAt: row.created_at || '',
-    }));
+    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+
+  // Build a map of team members for each team_id
+  const membersByTeam = new Map();
+  rows.forEach((row) => {
+    if (row.team_id) {
+      if (!membersByTeam.has(row.team_id)) membersByTeam.set(row.team_id, []);
+      membersByTeam.get(row.team_id).push(row);
+    }
+  });
+
+  // One row per entry: solo rows + team lead rows only
+  return rows
+    .filter((row) => !row.team_id || row.is_leader)
+    .map((row) => {
+      const members = row.team_id ? (membersByTeam.get(row.team_id) || []) : [];
+      const memberNames = members
+        .sort((a, b) => (b.is_leader ? 1 : 0) - (a.is_leader ? 1 : 0))
+        .map((m) => m.full_name)
+        .join(', ');
+      const memberEmails = members
+        .sort((a, b) => (b.is_leader ? 1 : 0) - (a.is_leader ? 1 : 0))
+        .map((m) => m.user_email)
+        .join(', ');
+
+      return {
+        id: row.id,
+        reference: row.reference,
+        participant: row.full_name,
+        email: row.user_email,
+        phone: row.phone,
+        cnic: row.cnic || '',
+        institution: row.university || '',
+        track: row.trackTitle,
+        role: row.isTeamEntry ? 'Team' : 'Solo',
+        teamReference: row.teamReference,
+        teamSize: row.isTeamEntry ? members.length || row.teamSize : 1,
+        memberNames: row.isTeamEntry ? memberNames : '',
+        memberEmails: row.isTeamEntry ? memberEmails : '',
+        ambassador: row.ambassadorName,
+        status: row.status,
+        endorsedAt: row.ambassador_reviewed_at || '',
+        registeredAt: row.created_at || '',
+      };
+    });
 }
 
 // ── 2. Capacity & fill ────────────────────────────────────────────────────

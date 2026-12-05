@@ -36,7 +36,8 @@ export default function ReportMaster({ result }) {
 
   const visible = rows.slice(0, limit);
   const soloCount = rows.filter((r) => r.role === 'Solo').length;
-  const teamCount = rows.length - soloCount;
+  const teamEntryCount = rows.filter((r) => r.role === 'Team').length;
+  const totalMembers = rows.reduce((acc, r) => acc + (r.role === 'Team' ? (r.teamSize || 1) : 1), 0);
 
   return (
     <div>
@@ -57,12 +58,14 @@ export default function ReportMaster({ result }) {
 
         <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
           <span>
-            <strong className="text-slate-900">{rows.length}</strong> people
+            <strong className="text-slate-900">{rows.length}</strong> entries
           </span>
           <span className="text-slate-300">|</span>
-          <span>{soloCount} solo</span>
+          <span><strong className="text-slate-900">{soloCount}</strong> solo</span>
           <span className="text-slate-300">|</span>
-          <span>{teamCount} in teams</span>
+          <span><strong className="text-slate-900">{teamEntryCount}</strong> teams</span>
+          <span className="text-slate-300">|</span>
+          <span><strong className="text-slate-900">{totalMembers}</strong> total members</span>
         </div>
       </div>
 
@@ -116,6 +119,11 @@ export default function ReportMaster({ result }) {
                     {row.teamReference && (
                       <span className="font-mono text-[10px] text-slate-400">
                         {row.teamReference} · {row.teamSize} members
+                      </span>
+                    )}
+                    {row.memberNames && (
+                      <span className="text-[10px] text-slate-500 leading-relaxed">
+                        {row.memberNames}
                       </span>
                     )}
                   </div>
