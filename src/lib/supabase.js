@@ -753,85 +753,54 @@ export const adminService = {
   },
 
   // ── Registrations Management ──
-  async getRegistrations({ search = '', status = 'all', eventSlug = 'all', university = 'all', entryType = 'all', page = 1, limit = 10, sortBy = 'created_at', sortOrder = 'desc', showDeleted = false } = {}) {
-    if (!supabase) return { items: [], total: 0, page: 1, totalPages: 1 };
-
-    let query = supabase.from('registrations').select('*', { count: 'exact' });
-
-    if (!showDeleted) {
-      query = query.is('deleted_at', null);
-    } else {
-      query = query.not('deleted_at', 'is', null);
+  async getRegistrations({
+    search = '',
+    status = 'all',
+    eventSlug = 'all',
+    university = 'all',
+    entry = 'all',
+    page = 1,
+    limit = 10,
+    sortBy = 'created_at',
+    sortOrder = 'desc',
+  } = {}) {
+    if (!supabase) {
+      return {
+        items: [],
+        total: 0,
+        totalEntries: 0,
+        totalParticipants: 0,
+        page: 1,
+        totalPages: 1,
+      };
     }
 
-    if (status !== 'all') {
-      query = query.eq('status', status);
-    }
-
-    // Public registrations are keyed by event_slug, not the legacy event_id.
-    if (eventSlug !== 'all') {
-      query = query.eq('event_slug', eventSlug);
-    }
-
-    // University filter — case-insensitive exact match (ilike with no wildcards)
-    if (university !== 'all') {
-      query = query.ilike('university', university);
-    }
-
-    // Entry type filter.
-    if (entryType === 'solo') {
-      query = query.is('team_id', null);
-    } else if (entryType === 'team') {
-      query = query.not('team_id', 'is', null).eq('is_leader', true);
-    }
-    // 'all' — return every row; visibleRows memo hides non-leader members in the UI
-
-    const searchTerm = safeFilterText(search);
-    if (searchTerm) {
-      // Two-stage search. A team reference (T-001) lives on the teams table, so
-      // it can never match a registration row directly — resolve team ids first,
-      // then include them in the registration filter.
-      const teamIds = await resolveTeamIdsForSearch(searchTerm);
-
-      // "t1", "T-1" and "T-001" should all find T-001, so the padded form is
-      // searched too. Without this only the exact stored string would match.
-      const referenceForms = referenceSearchPatterns(searchTerm);
-
-      const clauses = [
-        `full_name.ilike.%${searchTerm}%`,
-        `user_email.ilike.%${searchTerm}%`,
-        `university.ilike.%${searchTerm}%`,
-        `roll_number.ilike.%${searchTerm}%`,
-        `cnic.ilike.%${searchTerm}%`,
-        `event_name.ilike.%${searchTerm}%`,
-        `reference.ilike.%${searchTerm}%`,
-      ];
-
-      referenceForms.forEach((form) => clauses.push(`reference.ilike.%${form}%`));
-
-      // Only team LEADERS are listed in the table, so a team match resolves to
-      // its lead row rather than every member.
-      if (teamIds.length > 0) {
-        clauses.push(`team_id.in.(${teamIds.join(',')})`);
-      }
-
-      query = query.or(clauses.join(','));
-    }
-
-    query = query.order(sortBy, { ascending: sortOrder === 'asc' });
-
-    const from = (page - 1) * limit;
-    const to = from + limit - 1;
-    query = query.range(from, to);
-
-    const { data, count, error } = await query;
+    // Filtering, counting and pagination all happen in Postgres, one row per
+    // entry (solo registration or team lead). This is what keeps "50 rows per
+    // page" actually showing 50 entries.
+    const { data, error } = await supabase.rpc('admin_list_registrations', {
+      p_search: String(search || '').trim(),
+      p_status: status,
+      p_event_slug: eventSlug,
+      p_university: university,
+      p_entry: entry,
+      p_sort_by: sortBy,
+      p_sort_order: sortOrder,
+      p_page: page,
+      p_limit: limit,
+    });
     if (error) throw error;
 
+    const payload = Array.isArray(data) ? data[0] : data;
+    const totalEntries = Number(payload?.total_entries) || 0;
+
     return {
-      items: data || [],
-      total: count || 0,
-      page,
-      totalPages: Math.ceil((count || 0) / limit) || 1,
+      items: Array.isArray(payload?.items) ? payload.items : [],
+      total: totalEntries,
+      totalEntries,
+      totalParticipants: Number(payload?.total_participants) || 0,
+      page: Number(payload?.page) || page,
+      totalPages: Number(payload?.total_pages) || 1,
     };
   },
 

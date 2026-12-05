@@ -64,7 +64,6 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [totalParticipants, setTotalParticipants] = useState(0);
-  const [allUniversities, setAllUniversities] = useState([]);
   const [endorsedCount, setEndorsedCount] = useState(0);
   const [teamRefMap, setTeamRefMap] = useState(() => new Map());
 
@@ -89,36 +88,22 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
 
   const refreshFacets = useCallback(async () => {
     try {
-      setLoading(true);
-      const [regData, trackRows, ambassadorList, pendingEndorsements, teamRows] = await Promise.all([
-        adminService.getRegistrations({
-          search,
-          status: statusFilter,
-          eventSlug: eventFilter,
-          university: universityFilter,
-          entryType: entryFilter,
-          page,
-          limit,
-          sortBy,
-          sortOrder,
-        }),
+      const [trackRows, facetData, ambassadorList, pendingEndorsements, teamRows] = await Promise.all([
         adminService.getTrackOverrides(),
+        adminService.getRegistrationFacets(),
         adminService.getAmbassadors(),
         adminService.getEndorsedCount().catch(() => 0),
         adminService.getTeamReferences().catch(() => []),
       ]);
 
-      setRegistrations(regData.items);
-      setTotalPages(regData.totalPages);
-      setTotalCount(regData.total);
       setTracks(mergeTracks(trackRows));
+      setFacets(facetData);
       setAmbassadors(ambassadorList);
       setEndorsedCount(pendingEndorsements);
       // id -> { reference } so team rows can show their T-number.
       setTeamRefMap(new Map(teamRows.map((t) => [t.id, t])));
-      setSelectedIds([]);
     } catch (err) {
-      console.warn('Could not refresh registration filters:', err);
+      console.warn('Could not refresh registration lookups:', err);
     }
   }, []);
 
@@ -133,7 +118,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
         status: statusFilter,
         eventSlug: eventFilter,
         university: universityFilter,
-        entryType: entryFilter,
+        entry: entryFilter,
         page,
         limit,
         sortBy,
@@ -150,7 +135,18 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
         return;
       }
 
-      setRegistrations(data.items);
+      setRegistrations(
+        data.items.map((r) => {
+          const team = r.team_id ? teamRefMap.get(r.team_id) : null;
+          return {
+            ...r,
+            teamReference: r.team_reference || team?.reference || '',
+            teamMemberCount:
+              r.team_member_count ?? (r.team_id ? team?.member_count || 1 : 1),
+            ambassadorName: r.reviewer_name || r.reviewer_referral || '',
+          };
+        })
+      );
       setTotalPages(data.totalPages);
       setTotalCount(data.total);
       setTotalParticipants(data.totalParticipants ?? data.total);
@@ -173,22 +169,8 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
 
   // Static lookups: loaded once, not on every page or filter change.
   useEffect(() => {
-    let active = true;
-
-    (async () => {
-      try {
-        const trackRows = await adminService.getTrackOverrides();
-        if (!active) return;
-        setTracks(mergeTracks(trackRows));
-      } catch (err) {
-        console.warn('Could not load registration lookups:', err);
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, []);
+    void refreshFacets();
+  }, [refreshFacets]);
 
   // Keep the status filter in sync when the portal deep-links to a status.
   useEffect(() => {
@@ -207,67 +189,8 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   }, [searchInput]);
 
   useEffect(() => {
-    let cancelled = false;
-    const requestId = ++requestRef.current;
-
-    setLoading(true);
-    adminService.getRegistrations({
-      search,
-      status: statusFilter,
-      eventSlug: eventFilter,
-      university: universityFilter,
-      entryType: entryFilter,
-      page,
-      limit,
-      sortBy,
-      sortOrder,
-    }).then((data) => {
-      if (cancelled || requestId !== requestRef.current) return;
-      if (data.totalPages > 0 && data.totalPages < page) {
-        setPage(data.totalPages);
-        return;
-      }
-      setRegistrations(data.items.map((r) => {
-        const team = r.team_id ? teamRefMap.get(r.team_id) : null;
-        const ambassador = ambassadors.find(
-          (a) => String(a.referral_code || '').toUpperCase() === String(r.referral_code || '').toUpperCase()
-        );
-        return {
-          ...r,
-          teamReference: r.team_id ? (team?.reference || '') : '',
-          teamMemberCount: r.team_id ? (team?.member_count || 1) : 1,
-          ambassadorName: ambassador?.full_name || '',
-        };
-      }));
-      setTotalPages(data.totalPages);
-      setTotalCount(data.total);
-      setTotalParticipants(data.total);
-      setSelectedIds([]);
-      setLoadError('');
-    }).catch((err) => {
-      if (cancelled || requestId !== requestRef.current) return;
-      console.error('Error fetching registrations:', err);
-      const message = describeAdminError(err, 'Could not load registrations. Please try again.');
-      setLoadError(message);
-    }).finally(() => {
-      if (!cancelled && requestId === requestRef.current) setLoading(false);
-    });
-
-    return () => { cancelled = true; };
-  }, [search, statusFilter, eventFilter, universityFilter, entryFilter, sortBy, sortOrder, page, limit]);
-
-  // Load the full university list once at mount — never re-fetches when filters
-  // change, so the dropdown never collapses after selecting an institution.
-  useEffect(() => {
-    adminService.getRegistrations({ limit: 2000, sortBy: 'university', sortOrder: 'asc' })
-      .then(({ items }) => {
-        const names = Array.from(
-          new Set((items || []).map((r) => String(r.university || '').trim()).filter(Boolean))
-        ).sort((a, b) => a.localeCompare(b));
-        setAllUniversities(names);
-      })
-      .catch(() => {});
-  }, []);
+    loadRegistrations();
+  }, [loadRegistrations]);
 
   const handleStatusChange = async (id, status, notes = '') => {
     // The detail view keeps its own copy, so fall back to it when a background
@@ -414,17 +337,12 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     return track ? track.name : (reg.event_name || reg.event_slug || 'Track Event');
   };
 
-  const getReviewerName = (reg) => {
-    if (!reg?.ambassador_reviewed_by) return '';
-    const amb = ambassadors.find(a => a.id === reg.ambassador_reviewed_by);
-    return amb?.full_name || amb?.referral_code || '';
-  };
+  const getReviewerName = (reg) =>
+    reg?.reviewer_name || reg?.reviewer_referral || reg?.ambassadorName || '';
 
-  // Server handles all filtering. Only hide non-leader team members from the
-  // table (they appear in the detail panel) — this is display-only, not filtering.
-  const visibleRows = useMemo(() => {
-    return registrations.filter((reg) => !reg.team_id || reg.is_leader);
-  }, [registrations]);
+  // The list RPC already returns exactly one row per entry (solo or team lead),
+  // so the table must not filter again — doing so made a 50-row page show fewer.
+  const visibleRows = registrations;
 
   const pageNumbers = useMemo(() => buildPageNumbers(page, totalPages), [page, totalPages]);
 
@@ -445,7 +363,13 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     }
   };
 
-  const universityOptions = allUniversities;
+  const universityOptions = useMemo(
+    () =>
+      (facets.universities || [])
+        .map((item) => (typeof item === 'string' ? item : item.name))
+        .filter(Boolean),
+    [facets.universities]
+  );
 
   const getStatusBadge = (status) => {
     switch (status) {
