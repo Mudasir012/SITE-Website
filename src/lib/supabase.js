@@ -36,6 +36,17 @@ export const supabase = isSupabaseConfigured
 // free-text input so a search box cannot change the shape of the query.
 const safeFilterText = (value) => String(value || '').trim().replace(/[,()\\]/g, ' ');
 
+// Normalise+dedupe recipient emails so a person registered in several tracks is
+// only emailed once, and blank addresses never inflate the recipient count.
+const uniqueEmails = (list) =>
+  Array.from(
+    new Set(
+      (list || [])
+        .map((email) => String(email || '').trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+
 // Keep exported cells inert in Excel/Sheets (CSV formula injection).
 const escapeCsvCell = (value) => {
   let cell = String(value ?? '');
@@ -64,41 +75,84 @@ function referenceSearchPatterns(term) {
   return [`T-${padded}`, `P-${padded}`];
 }
 
-/**
- * Resolve a search term to team ids. Teams are matched on their stored
- * reference (T-001) and on the lead's name/email, so "T-001" and "Huzaifa's
- * team" both work. Registrations only store `team_id`, which is why this has to
- * happen in a separate query.
- */
-async function resolveTeamIdsForSearch(searchTerm) {
-  if (!supabase) return [];
-
-  const patterns = referenceSearchPatterns(searchTerm);
-  const clauses = [`leader_email.ilike.%${searchTerm}%`];
-
-  // Exact-ish reference matches, plus loose text matching for partial refs.
-  patterns.forEach((pattern) => clauses.push(`reference.eq.${pattern}`));
-  clauses.push(`reference.ilike.%${searchTerm}%`);
-
-  const { data, error } = await supabase
-    .from('teams')
-    .select('id')
-    .is('deleted_at', null)
-    .or(clauses.join(','))
-    .limit(200);
-
-  if (error) {
-    // A failed lookup must never break the main search.
-    console.warn('Team reference lookup failed:', error.message);
-    return [];
-  }
-
-  return (data || []).map((row) => row.id);
-}
-
 /** True when the term looks like a reference, used by the UI for hints. */
 export function looksLikeReference(term) {
   return referenceSearchPatterns(term).length > 0;
+}
+
+/** Recognise the Supabase/PostgREST errors that mean "sign in again". */
+export function isAuthSessionError(error) {
+  const message = String(error?.message || error || '');
+  const code = String(error?.code || error?.status || '');
+  return (
+    /PGRST301|JWT expired|jwt.*expired|invalid refresh token|refresh_token_not_found|AuthSessionMissingError|session_not_found|invalid_grant/i.test(
+      message
+    ) || code === '401'
+  );
+}
+
+/**
+ * Turn a raw Supabase failure into something an admin can act on. An expired
+ * session also broadcasts a portal-wide event so the shell can return to login
+ * instead of leaving a cryptic "PGRST301" toast on screen.
+ */
+export function describeAdminError(error, fallback = 'Something went wrong. Please try again.') {
+  if (isAuthSessionError(error)) {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('admin:session-expired'));
+    }
+    return 'Your session has expired. Please sign in again.';
+  }
+  const message = String(error?.message || '').trim();
+  return message || fallback;
+}
+
+/**
+ * Match one joined team row against a free-text search.
+ *
+ * Team names were removed from the product, so search has to cover the team
+ * reference (T-001 / t1 / 1), the leader and every member, plus institution and
+ * event. The old query only checked leader_email and university.
+ */
+function matchesTeamSearch(row, term) {
+  const needle = String(term || '').trim().toLowerCase();
+  if (!needle) return true;
+
+  // "t1", "T-1" and "T-001" should all find T-001.
+  const referenceForms = referenceSearchPatterns(term);
+  const normalizedReference = String(row.reference || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (referenceForms.some((form) => form.toUpperCase() === normalizedReference)) return true;
+
+  const haystack = [
+    row.reference,
+    row.leader_email,
+    row.university,
+    row.event_slug,
+    row.eventTitle,
+    row.name,
+    ...(row.members || []).flatMap((member) => [
+      member.full_name,
+      member.user_email,
+      member.reference,
+      member.phone,
+      member.cnic,
+    ]),
+  ]
+    .filter((value) => value !== undefined && value !== null && value !== '')
+    .map((value) => String(value).toLowerCase());
+
+  if (haystack.some((value) => value.includes(needle))) return true;
+
+  // Phone/CNIC are often typed with dashes; compare digits when possible.
+  const needleDigits = needle.replace(/\D/g, '');
+  if (needleDigits.length >= 3) {
+    return (row.members || []).some((member) => {
+      const digits = `${member.phone || ''}${member.cnic || ''}`.replace(/\D/g, '');
+      return digits.includes(needleDigits);
+    });
+  }
+
+  return false;
 }
 
 export async function getAccessToken() {
@@ -241,6 +295,7 @@ export const publicService = {
     eventSlug,
     eventName,
     university,
+    vehicleDetails,
   }) {
     if (!supabase) {
       throw new Error('Registration is temporarily unavailable. Please try again shortly.');
@@ -255,6 +310,7 @@ export const publicService = {
       p_event_slug: eventSlug,
       p_event_name: eventName,
       p_university: university || null,
+      p_vehicle_details: vehicleDetails || null,
     });
 
     if (error) throw error;
@@ -658,7 +714,12 @@ export const adminService = {
   async getEndorsedCount() {
     if (!supabase) return 0;
     const { data, error } = await supabase.rpc('admin_endorsed_count');
-    if (error) return 0;
+    if (error) {
+      // A missing RPC (older schema) must not break the dashboard, but silence
+      // would hide a real deployment drift.
+      console.warn('Could not load the endorsed queue count:', error.message);
+      return 0;
+    }
     return Number(data) || 0;
   },
 
@@ -770,86 +831,70 @@ export const adminService = {
     const { data, count, error } = await query;
     if (error) throw error;
 
+    const payload = Array.isArray(data) ? data[0] : data;
+    const totalEntries = Number(payload?.total_entries) || 0;
+
     return {
-      items: data || [],
-      total: count || 0,
-      page,
-      totalPages: Math.ceil((count || 0) / limit) || 1,
+      items: Array.isArray(payload?.items) ? payload.items : [],
+      total: totalEntries,
+      totalEntries,
+      totalParticipants: Number(payload?.total_participants) || 0,
+      page: Number(payload?.page) || page,
+      totalPages: Number(payload?.total_pages) || 1,
+    };
+  },
+
+  /** Full institution list + status counts for the registrations filters. */
+  async getRegistrationFacets() {
+    if (!supabase) return { universities: [], counts: {}, totalEntries: 0 };
+
+    const { data, error } = await supabase.rpc('admin_registration_facets');
+    if (error) throw error;
+
+    const payload = Array.isArray(data) ? data[0] : data;
+    return {
+      universities: Array.isArray(payload?.universities) ? payload.universities : [],
+      counts: payload?.status_counts || {},
+      totalEntries: Number(payload?.total_entries) || 0,
     };
   },
 
   async updateRegistrationStatus(id, newStatus, customNotes = '') {
     if (!supabase) throw new Error('The admin portal is temporarily unavailable. Please try again shortly.');
-    const curAdmin = await this.getCurrentAdmin();
 
-    // Check capacity before approving
-    if (newStatus === 'approved') {
-      const { data: reg } = await supabase
-        .from('registrations')
-        .select('event_slug, event_name, full_name, user_email')
-        .eq('id', id)
-        .single();
-
-      if (reg?.event_slug) {
-        const { data: track } = await supabase
-          .from('event_tracks')
-          .select('capacity')
-          .eq('slug', reg.event_slug)
-          .is('deleted_at', null)
-          .maybeSingle();
-
-        const { count: approvedCount } = await supabase
-          .from('registrations')
-          .select('*', { count: 'exact', head: true })
-          .eq('event_slug', reg.event_slug)
-          .eq('status', 'approved')
-          .is('deleted_at', null);
-
-        if (track?.capacity && (approvedCount || 0) >= track.capacity) {
-          newStatus = 'waitlisted';
-          customNotes = (customNotes ? `${customNotes}\n` : '') + `[Auto-waitlisted: Event reached maximum capacity (${track.capacity})]`;
-        }
-      }
-    }
-
-    const updates = {
-      status: newStatus,
-      updated_at: new Date().toISOString(),
-    };
-    if (customNotes) updates.notes = customNotes;
-
-    const { data, error } = await supabase
-      .from('registrations')
-      .update(updates)
-      .eq('id', id)
-      .select()
-      .single();
-
+    // The RPC does the capacity check, status update and audit log atomically.
+    const { data, error } = await supabase.rpc('admin_review_registration', {
+      p_id: id,
+      p_status: newStatus,
+      p_notes: customNotes || null,
+    });
     if (error) throw error;
 
+    const result = Array.isArray(data) ? data[0] : data;
+
     // Confirmation email is delivered server-side so the browser never holds
-    // mail credentials. Only approved entries receive one.
-    if (newStatus === 'approved') {
-      await notifyDecisionOnce(id);
+    // mail credentials. Only approved entries receive one, and it must never
+    // block the UI after the status has already been saved.
+    if (result?.status === 'approved') {
+      void notifyDecisionOnce(id).catch((err) => {
+        console.warn('Could not send the decision email:', err);
+      });
     }
 
-    await logAudit(curAdmin?.email, 'UPDATE_REGISTRATION_STATUS', 'registration', id, { newStatus, notes: customNotes });
-    return data;
+    return result;
   },
 
   async bulkUpdateRegistrations(ids, newStatus) {
-    if (!supabase || !ids.length) return [];
-    const curAdmin = await this.getCurrentAdmin();
+    if (!supabase || !ids.length) return null;
 
-    const { data, error } = await supabase
-      .from('registrations')
-      .update({ status: newStatus, updated_at: new Date().toISOString() })
-      .in('id', ids)
-      .select();
-
+    // Expands selected team leads to every member and keeps capacity gating.
+    const { data, error } = await supabase.rpc('admin_bulk_review_registrations', {
+      p_ids: ids,
+      p_status: newStatus,
+    });
     if (error) throw error;
-    await logAudit(curAdmin?.email, 'BULK_UPDATE_REGISTRATIONS', 'registration', 'bulk', { count: ids.length, newStatus });
-    return data || [];
+
+    return Array.isArray(data) ? data[0] : data;
   },
 
   async softDeleteRegistration(id) {
@@ -893,10 +938,6 @@ export const adminService = {
     }
 
     if (status !== 'all') query = query.eq('status', status);
-    const searchTerm = safeFilterText(search);
-    if (searchTerm) {
-      query = query.or(`leader_email.ilike.%${searchTerm}%,university.ilike.%${searchTerm}%`);
-    }
 
     const { data: teams, error } = await query.order('created_at', { ascending: false });
     if (error) throw error;
@@ -914,7 +955,7 @@ export const adminService = {
     const memberList = members || [];
     const trackTitles = new Map((trackRows || []).map((row) => [row.slug, row.title]));
 
-    return (teams || []).map(t => {
+    const rows = (teams || []).map(t => {
       const tmMembers = memberList.filter(m => m.team_id === t.id);
       return {
         ...t,
@@ -924,10 +965,21 @@ export const adminService = {
         memberCount: tmMembers.length,
       };
     });
+
+    // Filter after the join so a member name, member reference or phone number
+    // can surface the team just like the leader's email can.
+    return search.trim() ? rows.filter((row) => matchesTeamSearch(row, search)) : rows;
   },
 
   async updateTeamStatus(teamId, status, notes = '') {
     if (!supabase) throw new Error('The admin portal is temporarily unavailable. Please try again shortly.');
+
+    // Approval must use the same capacity-gated transaction as the Registrations
+    // screen; a plain UPDATE here could overbook a full event.
+    if (status === 'approved' || status === 'waitlisted') {
+      return this.reviewTeamAsAdmin(teamId, status, notes);
+    }
+
     const curAdmin = await this.getCurrentAdmin();
 
     const updates = { status, updated_at: new Date().toISOString() };
@@ -1061,71 +1113,24 @@ export const adminService = {
       throw new Error('Only approve, waitlist or reject is allowed here.');
     }
 
-    const curAdmin = await this.getCurrentAdmin();
-
-    const { data: team } = await supabase
-      .from('teams')
-      .select('*')
-      .eq('id', teamId)
-      .maybeSingle();
-
-    if (!team) throw new Error('Team not found.');
-
-    let finalStatus = status;
-    let autoNote = '';
-
-    // Team approval is capacity-gated exactly like a single participant.
-    if (status === 'approved' && team.event_slug) {
-      const { data: track } = await supabase
-        .from('event_tracks')
-        .select('capacity')
-        .eq('slug', team.event_slug)
-        .is('deleted_at', null)
-        .maybeSingle();
-
-      const { count: approvedCount } = await supabase
-        .from('registrations')
-        .select('*', { count: 'exact', head: true })
-        .eq('event_slug', team.event_slug)
-        .eq('status', 'approved')
-        .is('deleted_at', null);
-
-      const size = Number(team.member_count) || 1;
-
-      if (track?.capacity && (approvedCount || 0) + size > track.capacity) {
-        finalStatus = 'waitlisted';
-        autoNote = `[Auto-waitlisted: Event reached maximum capacity (${track.capacity})]`;
-      }
-    }
-
-    const updates = { status: finalStatus, updated_at: new Date().toISOString() };
-    const combinedNotes = [notes, autoNote].filter(Boolean).join('\n');
-    if (combinedNotes) updates.notes = combinedNotes;
-
-    const { error } = await supabase.from('teams').update(updates).eq('id', teamId);
+    // One transaction moves the team, every member, and the audit entry.
+    const { data, error } = await supabase.rpc('admin_review_team', {
+      p_team_id: teamId,
+      p_status: status,
+      p_notes: notes || null,
+    });
     if (error) throw error;
 
-    const { data: members } = await supabase
-      .from('registrations')
-      .update({ status: finalStatus, updated_at: new Date().toISOString() })
-      .eq('team_id', teamId)
-      .is('deleted_at', null)
-      .select();
-
-    await logAudit(curAdmin?.email, 'UPDATE_TEAM_STATUS', 'team', teamId, {
-      status: finalStatus,
-      requestedStatus: status,
-      team: team.reference || null,
-      members: (members || []).length,
-    });
+    const result = Array.isArray(data) ? data[0] : data;
 
     // Only the team lead receives the decision email — server-side delivery.
-    if (finalStatus === 'approved') {
-      const lead = (members || []).find((m) => m.is_leader) || (members || [])[0];
-      if (lead?.id) await notifyDecisionOnce(lead.id);
+    if (result?.status === 'approved' && result?.lead_registration_id) {
+      void notifyDecisionOnce(result.lead_registration_id).catch((err) => {
+        console.warn('Could not send the decision email:', err);
+      });
     }
 
-    return { ...team, ...updates };
+    return result;
   },
 
   /**
@@ -1341,56 +1346,67 @@ export const adminService = {
   },
 
   // ── Communication & Announcements ──
-  async previewRecipientCount(targetGroup, eventSlug = 'all') {
-    if (!supabase) return 0;
-    let query = supabase.from('registrations').select('*', { count: 'exact', head: true }).is('deleted_at', null);
+  /**
+   * One resolver for both the preview count and the actual send list, so the
+   * number shown to the admin can never drift from who receives the email.
+   * Blank addresses are dropped and duplicate addresses are collapsed.
+   */
+  async _resolveRecipientEmails(targetGroup, eventSlug = 'all') {
+    if (!supabase) return [];
+
+    if (targetGroup === 'ambassadors') {
+      const { data } = await supabase
+        .from('ambassadors')
+        .select('email')
+        .is('deleted_at', null)
+        .eq('status', 'approved');
+      return uniqueEmails((data || []).map((row) => row.email));
+    }
+
+    let query = supabase
+      .from('registrations')
+      .select('user_email')
+      .is('deleted_at', null)
+      .not('user_email', 'is', null)
+      .neq('user_email', '');
 
     if (targetGroup === 'approved') query = query.eq('status', 'approved');
     else if (targetGroup === 'endorsed') query = query.eq('status', 'endorsed');
     else if (targetGroup === 'pending') query = query.eq('status', 'pending');
     else if (targetGroup === 'waitlisted') query = query.eq('status', 'waitlisted');
     else if (targetGroup === 'leaders') query = query.eq('is_leader', true);
-    else if (targetGroup === 'ambassadors') {
-      const { count } = await supabase.from('ambassadors').select('*', { count: 'exact', head: true }).is('deleted_at', null).eq('status', 'approved');
-      return count || 0;
-    }
 
     if (targetGroup === 'event' && eventSlug !== 'all') {
       query = query.eq('event_slug', eventSlug);
     }
 
-    const { count, error } = await query;
-    if (error) return 0;
-    return count || 0;
+    const { data, error } = await query;
+    if (error) throw error;
+    return uniqueEmails((data || []).map((row) => row.user_email));
+  },
+
+  async previewRecipientCount(targetGroup, eventSlug = 'all') {
+    const emails = await this._resolveRecipientEmails(targetGroup, eventSlug);
+    return emails.length;
   },
 
   async getRecipientEmails(targetGroup, eventSlug = 'all') {
-    if (!supabase) return [];
-    let query = supabase.from('registrations').select('user_email').is('deleted_at', null);
-
-    if (targetGroup === 'approved') query = query.eq('status', 'approved');
-    else if (targetGroup === 'pending') query = query.eq('status', 'pending');
-    else if (targetGroup === 'waitlisted') query = query.eq('status', 'waitlisted');
-    else if (targetGroup === 'leaders') query = query.eq('is_leader', true);
-    else if (targetGroup === 'ambassadors') {
-      const { data } = await supabase.from('ambassadors').select('email').is('deleted_at', null).eq('status', 'approved');
-      return (data || []).map(a => a.email).filter(Boolean);
-    }
-
-    if (targetGroup === 'event' && eventSlug !== 'all') {
-      query = query.eq('event_slug', eventSlug);
-    }
-
-    const { data } = await query;
-    return (data || []).map(r => r.user_email).filter(Boolean);
+    return this._resolveRecipientEmails(targetGroup, eventSlug);
   },
 
   async sendAnnouncement({ subject, body, targetGroup, eventSlug = 'all', isTest = false, testRecipient = '' }) {
     if (!supabase) throw new Error('The admin portal is temporarily unavailable. Please try again shortly.');
+    if (!isTest && targetGroup === 'event' && eventSlug === 'all') {
+      throw new Error('Choose a specific event before sending to its registrants.');
+    }
+
     const curAdmin = await this.getCurrentAdmin();
     const accessToken = await getAdminAccessToken();
     if (!accessToken) throw new Error('Your admin session has expired. Please sign in again.');
-    const count = isTest ? 1 : await this.previewRecipientCount(targetGroup, eventSlug);
+
+    // Resolve the audience once; the same list is counted, sent and reported.
+    const emailList = isTest ? [] : await this._resolveRecipientEmails(targetGroup, eventSlug);
+    const count = isTest ? 1 : emailList.length;
 
     const announcement = {
       subject,
@@ -1415,34 +1431,26 @@ export const adminService = {
     let emailError = null;
 
     if (isTest && testRecipient) {
-      try {
-        await sendBroadcastEmail({
-          to: testRecipient.trim(),
-          subject,
-          body,
-          accessToken,
-        });
-        emailsSent = 1;
-      } catch (deliveryErr) {
-        console.error('[Test Email Delivery Error]:', deliveryErr);
-        throw deliveryErr;
-      }
+      await sendBroadcastEmail({
+        to: testRecipient.trim(),
+        subject,
+        body,
+        accessToken,
+      });
+      emailsSent = 1;
     } else if (!isTest) {
-      const emailList = await this.getRecipientEmails(targetGroup, eventSlug);
-      if (emailList.length > 0) {
-        for (const recipient of emailList) {
-          try {
-            await sendBroadcastEmail({
-              to: recipient,
-              subject,
-              body,
-              accessToken,
-            });
-            emailsSent++;
-          } catch (err) {
-            console.warn(`Failed to dispatch email to ${recipient}:`, err);
-            emailError = err.message;
-          }
+      for (const recipient of emailList) {
+        try {
+          await sendBroadcastEmail({
+            to: recipient,
+            subject,
+            body,
+            accessToken,
+          });
+          emailsSent++;
+        } catch (err) {
+          console.warn(`Failed to dispatch email to ${recipient}:`, err);
+          emailError = err?.message || 'Unknown delivery error';
         }
       }
     }
@@ -1453,7 +1461,20 @@ export const adminService = {
       emails_sent: emailsSent,
       email_error: emailError,
     });
-    return data;
+
+    // Never let the caller claim success when some (or all) recipients failed.
+    if (!isTest && emailList.length > 0 && emailsSent < emailList.length) {
+      const failure = new Error(
+        emailsSent === 0
+          ? `None of the ${emailList.length} emails were delivered.${emailError ? ` ${emailError}` : ''}`
+          : `Delivered ${emailsSent} of ${emailList.length} emails.${emailError ? ` ${emailError}` : ''}`
+      );
+      failure.emailsSent = emailsSent;
+      failure.totalRecipients = emailList.length;
+      throw failure;
+    }
+
+    return { ...data, emailsSent, totalRecipients: emailList.length };
   },
 
   async getAnnouncements() {
@@ -1467,11 +1488,13 @@ export const adminService = {
   },
 
   // ── Safety & Audit Logs ──
-  async getAuditLogs({ limit = 100, entityType = 'all' } = {}) {
+  async getAuditLogs({ limit = 100, offset = 0, entityType = 'all' } = {}) {
     if (!supabase) return [];
     let query = supabase.from('audit_logs').select('*');
     if (entityType !== 'all') query = query.eq('entity_type', entityType);
-    const { data, error } = await query.order('created_at', { ascending: false }).limit(limit);
+    const { data, error } = await query
+      .order('created_at', { ascending: false })
+      .range(offset, offset + Math.max(1, limit) - 1);
     if (error) throw error;
     return data || [];
   },

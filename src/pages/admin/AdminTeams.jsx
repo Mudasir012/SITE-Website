@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Shield,
   Award,
@@ -14,15 +14,21 @@ import {
   Layers,
   X
 } from 'lucide-react';
-import { adminService } from '../../lib/supabase';
+import { adminService, describeAdminError } from '../../lib/supabase';
 import PagePanel from '../../components/PagePanel.jsx';
 import ConfirmationModal from './ConfirmationModal';
+import { useAdminToast } from './ui/Toast';
+import { AdminButton, AdminPageHeader, AdminToolbar } from './ui/AdminUI';
 
 export default function AdminTeams() {
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const toast = useAdminToast();
+  const requestRef = useRef(0);
 
   const [activeTeam, setActiveTeam] = useState(null);
 
@@ -35,12 +41,19 @@ export default function AdminTeams() {
   });
 
   const loadData = async () => {
+    const requestId = requestRef.current + 1;
+    requestRef.current = requestId;
     try {
       setLoading(true);
+      setLoadError('');
       const teamList = await adminService.getTeams({
         search,
         status: statusFilter,
       });
+
+      // Ignore a response that a newer filter/search has already superseded.
+      if (requestId !== requestRef.current) return;
+
       setTeams(teamList);
 
       if (activeTeam) {
@@ -48,11 +61,19 @@ export default function AdminTeams() {
         setActiveTeam(refreshed || null);
       }
     } catch (err) {
+      if (requestId !== requestRef.current) return;
       console.error('Error fetching teams from Supabase:', err);
+      setLoadError(describeAdminError(err, 'Could not load teams. Please try again.'));
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   };
+
+  // Debounce typing so one keystroke does not trigger a full team + roster reload.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   useEffect(() => {
     loadData();
@@ -68,9 +89,22 @@ export default function AdminTeams() {
         : `Approve this team and confirm member participation?`,
       isDestructive: isDisqualify,
       action: async () => {
-        await adminService.updateTeamStatus(teamId, status);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-        loadData();
+        try {
+          const result = await adminService.updateTeamStatus(teamId, status);
+          setConfirmModal(prev => ({ ...prev, isOpen: false }));
+          toast(
+            result?.auto_waitlisted
+              ? 'Team approved but waitlisted — this track is at capacity.'
+              : isDisqualify
+                ? 'Team disqualified.'
+                : 'Team approved.',
+            { type: result?.auto_waitlisted ? 'warning' : 'success' }
+          );
+          loadData();
+        } catch (err) {
+          console.error('Could not update team status:', err);
+          toast(describeAdminError(err, 'Could not update this team. Please try again.'), { type: 'error' });
+        }
       },
     });
   };
@@ -82,9 +116,15 @@ export default function AdminTeams() {
       message: `Remove "${memberName}" from this team? Their registration remains active individually.`,
       isDestructive: true,
       action: async () => {
-        await adminService.removeTeamMember(teamId, memberId);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-        loadData();
+        try {
+          await adminService.removeTeamMember(teamId, memberId);
+          setConfirmModal(prev => ({ ...prev, isOpen: false }));
+          toast('Member removed from the team.', { type: 'success' });
+          loadData();
+        } catch (err) {
+          console.error('Could not remove the team member:', err);
+          toast(describeAdminError(err, 'Could not remove this member. Please try again.'), { type: 'error' });
+        }
       },
     });
   };
@@ -99,9 +139,15 @@ export default function AdminTeams() {
         : `Approve "${memberName}" for participation (subject to track capacity)?`,
       isDestructive: isReject,
       action: async () => {
-        await adminService.reviewTeamMemberAsAdmin(teamId, memberId, decision);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-        loadData();
+        try {
+          await adminService.reviewTeamMemberAsAdmin(teamId, memberId, decision);
+          setConfirmModal(prev => ({ ...prev, isOpen: false }));
+          toast(isReject ? 'Member rejected.' : 'Member approved.', { type: 'success' });
+          loadData();
+        } catch (err) {
+          console.error('Could not review the team member:', err);
+          toast(describeAdminError(err, 'Could not update this member. Please try again.'), { type: 'error' });
+        }
       },
     });
   };
@@ -113,10 +159,16 @@ export default function AdminTeams() {
       message: `Move team "${teamName}" to trash?`,
       isDestructive: true,
       action: async () => {
-        await adminService.softDeleteTeam(teamId);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-        if (activeTeam && activeTeam.id === teamId) setActiveTeam(null);
-        loadData();
+        try {
+          await adminService.softDeleteTeam(teamId);
+          setConfirmModal(prev => ({ ...prev, isOpen: false }));
+          if (activeTeam && activeTeam.id === teamId) setActiveTeam(null);
+          toast('Team moved to trash.', { type: 'success' });
+          loadData();
+        } catch (err) {
+          console.error('Could not move the team to trash:', err);
+          toast(describeAdminError(err, 'Could not move this team to trash. Please try again.'), { type: 'error' });
+        }
       },
     });
   };
@@ -294,60 +346,50 @@ export default function AdminTeams() {
 
   return (
     <div className="space-y-6">
-      {/* Header Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-              <Shield className="w-5 h-5 text-slate-700" />
-              <span>Teams Management</span>
-              <span className="text-xs font-mono font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full border border-slate-200">
-                {teams.length} Teams
-              </span>
-            </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Verify student rosters, appoint team leaders, approve eligibility, or resolve member disputes.
-            </p>
-          </div>
+      <AdminPageHeader
+        eyebrow="Admissions"
+        title="Teams"
+        subtitle="Verify student rosters, approve eligibility, or resolve member disputes."
+        badge={
+          <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-bold text-slate-700">
+            {teams.length} {search || statusFilter !== 'all' ? 'results' : 'teams'}
+          </span>
+        }
+        actions={
+          <AdminButton variant="secondary" size="sm" icon={RefreshCw} onClick={loadData}>
+            Refresh
+          </AdminButton>
+        }
+      />
 
-          <button
-            onClick={loadData}
-            className="p-2 text-slate-500 hover:text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors shadow-sm self-start md:self-auto"
-            title="Refresh Teams"
+      <AdminToolbar className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search T-001, name, email, CNIC or university…"
+            aria-label="Search teams"
+            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 shadow-sm transition-colors focus:border-cite-blue focus:outline-none focus:ring-2 focus:ring-cite-blue/15"
+          />
+        </div>
+
+        <div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter teams by status"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-700 shadow-sm focus:border-cite-blue focus:outline-none focus:ring-2 focus:ring-cite-blue/15"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
+            <option value="all">All team statuses</option>
+            <option value="pending">Pending</option>
+            <option value="endorsed">Endorsed by ambassador</option>
+            <option value="approved">Approved</option>
+            <option value="disqualified">Disqualified</option>
+          </select>
         </div>
-
-        {/* Filter Toolbar */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search team name or leader email..."
-              className="w-full bg-white border border-slate-200 rounded-xl py-2 pl-9 pr-3 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 shadow-sm transition-all"
-            />
-          </div>
-
-          <div>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs text-slate-700 focus:outline-none focus:border-slate-900 shadow-sm font-medium"
-            >
-              <option value="all">All Team Statuses</option>
-              <option value="pending">Pending</option>
-              <option value="endorsed">Endorsed by ambassador</option>
-              <option value="approved">Approved</option>
-              <option value="disqualified">Disqualified</option>
-            </select>
-          </div>
-
-        </div>
-      </div>
+      </AdminToolbar>
 
       {/* Teams Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -356,9 +398,40 @@ export default function AdminTeams() {
             <RefreshCw className="w-5 h-5 animate-spin text-slate-500 mx-auto mb-2" />
             <span>Loading teams…</span>
           </div>
+        ) : loadError ? (
+          <div className="col-span-full rounded-2xl border border-rose-200 bg-rose-50 px-5 py-8 text-center text-rose-700">
+            <p className="text-sm font-semibold">{loadError}</p>
+            <button
+              type="button"
+              onClick={loadData}
+              className="mt-3 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+            >
+              Try again
+            </button>
+          </div>
         ) : teams.length === 0 ? (
-          <div className="col-span-full py-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200 shadow-sm">
-            No teams registered yet.
+          <div className="col-span-full flex flex-col items-center rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center shadow-sm">
+            <p className="text-sm font-bold text-slate-700">
+              {search || statusFilter !== 'all' ? 'No teams match your search.' : 'No teams registered yet.'}
+            </p>
+            <p className="mt-1 max-w-md text-xs text-slate-500">
+              {search || statusFilter !== 'all'
+                ? 'Try a team reference like T-001, a leader or member name, an email, a CNIC, or a different status.'
+                : 'Teams appear here as soon as participants register as a team.'}
+            </p>
+            {(search || statusFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput('');
+                  setSearch('');
+                  setStatusFilter('all');
+                }}
+                className="mt-4 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         ) : (
           teams.map((tm) => (

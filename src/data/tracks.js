@@ -407,8 +407,9 @@ export const competitionCategories = [
         slug: 'auto-show',
         fee: 'PKR 1,000 / car',
         name: 'Auto Show',
-        // An exhibition stall, not a competition — no registration.
-        kind: 'stall',
+        // A registrable solo event: one exhibitor registers one vehicle.
+        kind: 'competition',
+        vehicleEntry: true,
         image: photo(40206185),
         teamSize: 'Vehicle Entry',
         roles: ['Owner / Exhibitor'],

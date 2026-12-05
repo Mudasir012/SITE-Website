@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Trash2,
   RotateCcw,
@@ -6,15 +6,21 @@ import {
   Filter,
   ShieldAlert
 } from 'lucide-react';
-import { adminService } from '../../lib/supabase';
+import { adminService, describeAdminError } from '../../lib/supabase';
 import ConfirmationModal from './ConfirmationModal';
+import { useAdminToast } from './ui/Toast';
+import { AdminButton, AdminPageHeader } from './ui/AdminUI';
 
 export default function AdminAuditLogs() {
   const [subTab, setSubTab] = useState('logs');
   const [logs, setLogs] = useState([]);
   const [trashItems, setTrashItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [entityFilter, setEntityFilter] = useState('all');
+  const [logLimit, setLogLimit] = useState(100);
+  const toast = useAdminToast();
+  const trashLoadedRef = useRef(false);
 
   const [confirmModal, setConfirmModal] = useState({
     isOpen: false,
@@ -27,14 +33,22 @@ export default function AdminAuditLogs() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [logList, deletedList] = await Promise.all([
-        adminService.getAuditLogs({ limit: 100, entityType: entityFilter }),
-        adminService.getTrashItems(),
-      ]);
+      setError('');
+      const logList = await adminService.getAuditLogs({
+        limit: logLimit,
+        entityType: entityFilter,
+      });
       setLogs(logList);
-      setTrashItems(deletedList);
+
+      // Pay for the trash query on mount (for the tab count) and whenever the
+      // trash tab is open, but not on every filter change.
+      if (subTab === 'trash' || !trashLoadedRef.current) {
+        setTrashItems(await adminService.getTrashItems());
+        trashLoadedRef.current = true;
+      }
     } catch (err) {
       console.error('Error fetching audit logs from Supabase:', err);
+      setError(describeAdminError(err, 'Could not load audit data. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -42,7 +56,8 @@ export default function AdminAuditLogs() {
 
   useEffect(() => {
     loadData();
-  }, [entityFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entityFilter, subTab, logLimit]);
 
   const handleRestore = (itemType, id, title) => {
     setConfirmModal({
@@ -50,56 +65,71 @@ export default function AdminAuditLogs() {
       title: `Restore ${itemType.toUpperCase()}`,
       message: `Restore "${title}" to active records?`,
       action: async () => {
-        await adminService.restoreItem(itemType, id);
-        setConfirmModal(prev => ({ ...prev, isOpen: false }));
-        loadData();
+        try {
+          await adminService.restoreItem(itemType, id);
+          setConfirmModal(prev => ({ ...prev, isOpen: false }));
+          toast('Item restored to active records.', { type: 'success' });
+          loadData();
+        } catch (err) {
+          console.error('Could not restore the item:', err);
+          toast(describeAdminError(err, 'Could not restore this item. Please try again.'), {
+            type: 'error',
+          });
+        }
       },
     });
   };
 
   return (
     <div className="space-y-6">
-      {/* Header Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-slate-700" />
-            <span>Safety, Audit & Soft-Delete Trash</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Audit logs of all administrative decisions, plus non-destructive recovery trash bin.
-          </p>
-        </div>
+      <AdminPageHeader
+        eyebrow="Insights"
+        title="Safety & Audit"
+        subtitle="Every administrative decision, plus a non-destructive recovery bin."
+        actions={
+          <AdminButton variant="secondary" size="sm" icon={RefreshCw} onClick={loadData}>
+            Refresh
+          </AdminButton>
+        }
+      />
 
-        <div className="flex items-center gap-3">
-          <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs">
-            <button
-              onClick={() => setSubTab('logs')}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
-                subTab === 'logs' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Audit Trail ({logs.length})
-            </button>
-            <button
-              onClick={() => setSubTab('trash')}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
-                subTab === 'trash' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Trash & Recovery ({trashItems.length})
-            </button>
-          </div>
-
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-sm">
           <button
-            onClick={loadData}
-            className="p-2 text-slate-500 hover:text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors shadow-sm"
-            title="Refresh Logs"
+            type="button"
+            onClick={() => setSubTab('logs')}
+            aria-pressed={subTab === 'logs'}
+            className={`rounded-lg px-3.5 py-1.5 font-bold transition-colors ${
+              subTab === 'logs' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+            }`}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Audit trail ({logs.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('trash')}
+            aria-pressed={subTab === 'trash'}
+            className={`rounded-lg px-3.5 py-1.5 font-bold transition-colors ${
+              subTab === 'trash' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Trash & recovery ({trashItems.length})
           </button>
         </div>
       </div>
+
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={loadData}
+            className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 font-bold text-rose-700 hover:bg-rose-100"
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       {subTab === 'logs' ? (
         <div className="space-y-4">
@@ -188,6 +218,18 @@ export default function AdminAuditLogs() {
               </table>
             </div>
           </div>
+
+          {logs.length >= logLimit && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setLogLimit((limit) => limit + 100)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50"
+              >
+                Load older entries
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden p-6 space-y-4">

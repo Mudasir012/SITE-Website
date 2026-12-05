@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Mail,
   Send,
@@ -9,10 +9,12 @@ import {
   Sparkles,
   Inbox
 } from 'lucide-react';
-import { adminService } from '../../lib/supabase';
+import { adminService, describeAdminError } from '../../lib/supabase';
 import { getEmailStatus } from '../../lib/email.js';
 import { mergeTracks } from '../../lib/tracks';
 import ConfirmationModal from './ConfirmationModal';
+import { useAdminToast } from './ui/Toast';
+import { AdminPageHeader } from './ui/AdminUI';
 
 export default function AdminCommunication() {
   const [activeTab, setActiveTab] = useState('announcements');
@@ -30,6 +32,8 @@ export default function AdminCommunication() {
   const [testSentError, setTestSentError] = useState(null);
   const [announcements, setAnnouncements] = useState([]);
   const [emailConfigured, setEmailConfigured] = useState(false);
+  const toast = useAdminToast();
+  const countRequestRef = useRef(0);
 
   const [confirmModal, setConfirmModal] = useState({
     isOpen: false,
@@ -55,12 +59,27 @@ export default function AdminCommunication() {
 
   useEffect(() => {
     loadInitial();
-    getEmailStatus().then((status) => setEmailConfigured(Boolean(status.configured)));
+    getEmailStatus()
+      .then((status) => setEmailConfigured(Boolean(status?.configured)))
+      .catch((err) => {
+        console.warn('Could not read email delivery status:', err);
+        setEmailConfigured(false);
+      });
   }, []);
 
   const updateCount = async (group, evId) => {
-    const count = await adminService.previewRecipientCount(group, evId);
-    setRecipientCount(count);
+    const requestId = countRequestRef.current + 1;
+    countRequestRef.current = requestId;
+    try {
+      const count = await adminService.previewRecipientCount(group, evId);
+      // A newer selection may have started while this count was in flight.
+      if (requestId === countRequestRef.current) setRecipientCount(count);
+    } catch (err) {
+      if (requestId === countRequestRef.current) {
+        console.warn('Could not preview the recipient count:', err);
+        setRecipientCount(0);
+      }
+    }
   };
 
   const handleGroupChange = (e) => {
@@ -77,7 +96,7 @@ export default function AdminCommunication() {
 
   const handleSendTest = async () => {
     if (!subject.trim() || !body.trim() || !testEmail.trim()) {
-      alert('Please provide subject, message body, and a valid test email address.');
+      toast('Provide a subject, a message body, and a test email address.', { type: 'warning' });
       return;
     }
 
@@ -97,8 +116,10 @@ export default function AdminCommunication() {
       setAnnouncements(history);
     } catch (err) {
       console.error('Test email delivery failed:', err);
-      setTestSentError('Email delivery failed. Please verify the recipient address and try again.');
-      setTimeout(() => setTestSentError(null), 10000);
+      toast(describeAdminError(err, 'Test email delivery failed. Check the address and try again.'), {
+        type: 'error',
+        duration: 9000,
+      });
     } finally {
       setLoading(false);
     }
@@ -106,7 +127,12 @@ export default function AdminCommunication() {
 
   const handleBroadcast = () => {
     if (!subject.trim() || !body.trim()) {
-      alert('Please fill in both the subject and the announcement content.');
+      toast('Please fill in both the subject and the announcement content.', { type: 'warning' });
+      return;
+    }
+
+    if (targetGroup === 'event' && selectedEventSlug === 'all') {
+      toast('Choose a specific event before sending to its registrants.', { type: 'warning' });
       return;
     }
 
@@ -117,7 +143,7 @@ export default function AdminCommunication() {
       action: async () => {
         try {
           setLoading(true);
-          await adminService.sendAnnouncement({
+          const result = await adminService.sendAnnouncement({
             subject,
             body,
             targetGroup,
@@ -129,10 +155,23 @@ export default function AdminCommunication() {
           setBody('');
           const history = await adminService.getAnnouncements();
           setAnnouncements(history);
-          alert('Announcement dispatched successfully!');
+
+          if (result?.totalRecipients === 0) {
+            toast('No recipients matched that group, so no email was sent.', { type: 'warning' });
+          } else {
+            toast(
+              `Announcement delivered to ${result.emailsSent} of ${result.totalRecipients} recipients.`,
+              { type: 'success' }
+            );
+          }
         } catch (err) {
           console.error('Announcement dispatch failed:', err);
-          alert('Unable to send this announcement. Please try again.');
+          setConfirmModal(prev => ({ ...prev, isOpen: false }));
+          // Keep the subject/body so a partial failure can be retried.
+          toast(describeAdminError(err, 'Unable to send this announcement. Please try again.'), {
+            type: 'error',
+            duration: 9000,
+          });
         } finally {
           setLoading(false);
         }
@@ -142,58 +181,43 @@ export default function AdminCommunication() {
 
   return (
     <div className="space-y-6">
-      {/* Header Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Mail className="w-5 h-5 text-slate-700" />
-            <span>Communications Hub</span>
-            <span className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+      <AdminPageHeader
+        eyebrow="Operations"
+        title="Communications Hub"
+        subtitle="Automated notifications, group broadcasts, and delivery history."
+        badge={
+          <span
+            className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-bold ${
               emailConfigured
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-amber-50 text-amber-800 border-amber-200'
-            }`}>
-              {emailConfigured ? 'Email Delivery Active' : 'Email Delivery Unavailable'}
-            </span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Automated notifications, group broadcasts, and delivery history.
-          </p>
-        </div>
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-amber-200 bg-amber-50 text-amber-800'
+            }`}
+          >
+            {emailConfigured ? 'Email delivery active' : 'Email delivery unavailable'}
+          </span>
+        }
+      />
 
-        {/* Tab Switcher */}
-        <div className="flex rounded-xl bg-slate-100 p-1 border border-slate-200 text-xs self-start md:self-auto">
+      <div className="flex w-fit rounded-xl border border-slate-200 bg-white p-1 text-xs shadow-sm">
+        {[
+          { id: 'announcements', label: 'Announcement composer' },
+          { id: 'templates', label: 'Automated triggers' },
+          { id: 'history', label: `Sent history (${announcements.length})` },
+        ].map((tab) => (
           <button
-            onClick={() => setActiveTab('announcements')}
-            className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
-              activeTab === 'announcements'
-                ? 'bg-white text-slate-900 shadow-sm'
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            aria-pressed={activeTab === tab.id}
+            className={`rounded-lg px-3.5 py-1.5 font-bold transition-colors ${
+              activeTab === tab.id
+                ? 'bg-slate-900 text-white'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Announcement Composer
+            {tab.label}
           </button>
-          <button
-            onClick={() => setActiveTab('templates')}
-            className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
-              activeTab === 'templates'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Automated Triggers
-          </button>
-          <button
-            onClick={() => setActiveTab('history')}
-            className={`px-3.5 py-1.5 rounded-lg font-bold transition-all ${
-              activeTab === 'history'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Sent History ({announcements.length})
-          </button>
-        </div>
+        ))}
       </div>
 
       {activeTab === 'announcements' && (
