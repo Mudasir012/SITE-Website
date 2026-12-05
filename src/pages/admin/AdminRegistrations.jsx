@@ -975,7 +975,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                   </td>
                 </tr>
               ) : (
-                registrations.map((reg) => {
+                visibleRows.map((reg) => {
                   const isSelected = selectedIds.includes(reg.id);
                   const isBusy = actionPendingId === reg.id;
                   return (

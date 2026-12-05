@@ -827,16 +827,11 @@ export const adminService = {
     const { data, count, error } = await query;
     if (error) throw error;
 
-    const payload = Array.isArray(data) ? data[0] : data;
-    const totalEntries = Number(payload?.total_entries) || 0;
-
     return {
-      items: Array.isArray(payload?.items) ? payload.items : [],
-      total: totalEntries,
-      totalEntries,
-      totalParticipants: Number(payload?.total_participants) || 0,
-      page: Number(payload?.page) || page,
-      totalPages: Number(payload?.total_pages) || 1,
+      items: data || [],
+      total: count || 0,
+      page,
+      totalPages: Math.ceil((count || 0) / limit) || 1,
     };
   },
 
@@ -896,12 +891,33 @@ export const adminService = {
   async softDeleteRegistration(id) {
     if (!supabase) return false;
     const curAdmin = await this.getCurrentAdmin();
-    const { error } = await supabase
+
+    // If this is a team lead, soft-delete all members and the team row too.
+    const { data: reg } = await supabase
       .from('registrations')
-      .update({ deleted_at: new Date().toISOString() })
-      .eq('id', id);
-    if (error) throw error;
-    await logAudit(curAdmin?.email, 'SOFT_DELETE_REGISTRATION', 'registration', id);
+      .select('team_id, is_leader')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (reg?.team_id && reg?.is_leader) {
+      // Delete all member registrations
+      await supabase
+        .from('registrations')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('team_id', reg.team_id);
+      // Soft-delete the team row
+      await supabase
+        .from('teams')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', reg.team_id);
+      await logAudit(curAdmin?.email, 'SOFT_DELETE_TEAM_AND_MEMBERS', 'team', reg.team_id, { lead_registration_id: id });
+    } else {
+      await supabase
+        .from('registrations')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id);
+      await logAudit(curAdmin?.email, 'SOFT_DELETE_REGISTRATION', 'registration', id);
+    }
     return true;
   },
 
