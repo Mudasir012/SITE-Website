@@ -227,7 +227,18 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
         setPage(data.totalPages);
         return;
       }
-      setRegistrations(data.items);
+      setRegistrations(data.items.map((r) => {
+        const team = r.team_id ? teamRefMap.get(r.team_id) : null;
+        const ambassador = ambassadors.find(
+          (a) => String(a.referral_code || '').toUpperCase() === String(r.referral_code || '').toUpperCase()
+        );
+        return {
+          ...r,
+          teamReference: r.team_id ? (team?.reference || '') : '',
+          teamMemberCount: r.team_id ? (team?.member_count || 1) : 1,
+          ambassadorName: ambassador?.full_name || '',
+        };
+      }));
       setTotalPages(data.totalPages);
       setTotalCount(data.total);
       setTotalParticipants(data.total);
@@ -995,11 +1006,13 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-bold text-slate-900">
-                          {reg.team_id ? reg.team_reference || 'Team' : reg.full_name}
+                          {reg.team_id
+                            ? reg.teamReference || `Team`
+                            : reg.full_name}
                         </div>
                         <div className="text-[11px] text-slate-400 font-mono">
                           {reg.team_id
-                            ? `${reg.full_name}${reg.is_leader ? ' (lead)' : ' (team)'}`
+                            ? `${reg.full_name} (lead)`
                             : reg.user_email}
                         </div>
                       </td>
@@ -1030,7 +1043,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                           )}
                           <span className="text-slate-500 text-[11px]">
                             {reg.team_id
-                              ? `${reg.team_member_count || 1} member${(reg.team_member_count || 1) === 1 ? '' : 's'}`
+                              ? `${reg.teamMemberCount || 1} member${(reg.teamMemberCount || 1) === 1 ? '' : 's'}`
                               : 'Individual'}
                           </span>
                         </div>

@@ -1072,7 +1072,7 @@ export const adminService = {
     if (!supabase) return [];
     const { data, error } = await supabase
       .from('teams')
-      .select('id, reference')
+      .select('id, reference, member_count, university, event_slug')
       .is('deleted_at', null);
     if (error) throw error;
     return data || [];
