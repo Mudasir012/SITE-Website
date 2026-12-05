@@ -62,6 +62,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   const [limit, setLimit] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const [totalParticipants, setTotalParticipants] = useState(0);
   const [allUniversities, setAllUniversities] = useState([]);
   const [endorsedCount, setEndorsedCount] = useState(0);
   const [teamRefMap, setTeamRefMap] = useState(() => new Map());
@@ -144,7 +145,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
       setRegistrations(data.items);
       setTotalPages(data.totalPages);
       setTotalCount(data.total);
-      setTotalParticipants(data.totalParticipants);
+      setTotalParticipants(data.totalParticipants ?? data.total);
       setSelectedIds([]);
       setLoadError('');
     } catch (err) {
