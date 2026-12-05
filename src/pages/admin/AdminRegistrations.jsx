@@ -376,6 +376,8 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     return registrations.filter((reg) => !reg.team_id || reg.is_leader);
   }, [registrations]);
 
+  const pageNumbers = useMemo(() => buildPageNumbers(page, totalPages), [page, totalPages]);
+
   // Member rows for a selected team, used by the detail modal.
   const teamMembers = activeTeamMembers;
 
