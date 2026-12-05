@@ -44,6 +44,33 @@ function buildPageNumbers(current, total) {
   return pages;
 }
 
+/** Pulses a handful of placeholder rows while the first page loads. */
+function TableLoadingRows({ rows = 8, cols = 7 }) {
+  return (
+    <>
+      {Array.from({ length: rows }).map((_, rowIndex) => (
+        <tr key={`loading-${rowIndex}`} className="animate-pulse">
+          {Array.from({ length: cols }).map((__, colIndex) => (
+            <td key={colIndex} className="px-4 py-4">
+              <div
+                className={`h-3 rounded bg-slate-200 ${
+                  colIndex === 0
+                    ? 'w-4'
+                    : colIndex === 1
+                      ? 'w-32'
+                      : colIndex === 6
+                        ? 'ml-auto w-16'
+                        : 'w-full'
+                }`}
+              />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </>
+  );
+}
+
 export default function AdminRegistrations({ initialFilterStatus = 'all', onNavigateToReports }) {
   const [registrations, setRegistrations] = useState([]);
   const [facets, setFacets] = useState({ universities: [], counts: {}, totalEntries: 0 });
@@ -70,6 +97,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   const [selectedIds, setSelectedIds] = useState([]);
   const [activeParticipant, setActiveParticipant] = useState(null);
   const [activeTeamMembers, setActiveTeamMembers] = useState([]);
+  const [teamMembersLoading, setTeamMembersLoading] = useState(false);
   const [internalNote, setInternalNote] = useState('');
 
   const [confirmModal, setConfirmModal] = useState({
@@ -345,6 +373,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   const visibleRows = registrations;
 
   const pageNumbers = useMemo(() => buildPageNumbers(page, totalPages), [page, totalPages]);
+  const isFetching = loading || refreshing;
 
   // Member rows for a selected team, used by the detail modal.
   const teamMembers = activeTeamMembers;
@@ -355,10 +384,13 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     setActiveTeamMembers([]);
 
     if (reg.team_id) {
+      setTeamMembersLoading(true);
       try {
         setActiveTeamMembers(await adminService.getTeamMembers(reg.team_id));
       } catch (err) {
         console.warn('Could not load team roster:', err);
+      } finally {
+        setTeamMembersLoading(false);
       }
     }
   };
@@ -523,6 +555,19 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               </h2>
 
               {isTeamEntry ? (
+                teamMembersLoading ? (
+                  <div className="mt-4 space-y-3" aria-busy="true" aria-label="Loading team roster">
+                    {Array.from({ length: 3 }).map((_, index) => (
+                      <div key={index} className="flex items-center justify-between gap-3 animate-pulse">
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="h-3 w-32 rounded bg-slate-200" />
+                          <div className="h-2.5 w-48 rounded bg-slate-100" />
+                        </div>
+                        <div className="h-5 w-16 rounded bg-slate-100" />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
                 <ul className="mt-4 divide-y divide-slate-100">
                   {teamMembers.map((member) => (
                     <li key={member.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -553,7 +598,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                     </li>
                   ))}
                 </ul>
-              ) : (
+              )) : (
                 <p className="mt-3 text-sm leading-relaxed text-slate-500">
                   This is an individual entry — one participant, one seat.
                 </p>
@@ -627,7 +672,11 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                     disabled={isBusy}
                     className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:pointer-events-none disabled:opacity-50"
                   >
-                    <AlertTriangle className="h-4 w-4" />
+                    {isBusy ? (
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <AlertTriangle className="h-4 w-4" />
+                    )}
                     Move to waitlist
                   </button>
                   <button
@@ -635,7 +684,11 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                     disabled={isBusy}
                     className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-rose-700 disabled:pointer-events-none disabled:opacity-50"
                   >
-                    <XCircle className="h-4 w-4" />
+                    {isBusy ? (
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <XCircle className="h-4 w-4" />
+                    )}
                     Reject {isTeamEntry ? 'team' : 'participant'}
                   </button>
                 </div>
@@ -859,8 +912,27 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
       </div>
 
       {/* Main Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+      <div
+        className="relative bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden"
+        aria-busy={isFetching}
+      >
+        <span className="sr-only" role="status" aria-live="polite">
+          {isFetching ? 'Updating registrations…' : ''}
+        </span>
+        {isFetching && (
+          <div className="absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden bg-slate-100">
+            <div className="h-full w-1/3 animate-admin-progress rounded-full bg-cite-blue" />
+          </div>
+        )}
+        <div className="relative overflow-x-auto">
+          {isFetching && registrations.length > 0 && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-start justify-center bg-white/45 backdrop-blur-[1px]">
+              <div className="mt-20 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-600 shadow-lg">
+                <RefreshCw className="h-3.5 w-3.5 animate-spin text-cite-blue" />
+                Updating records…
+              </div>
+            </div>
+          )}
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider">
@@ -881,15 +953,8 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading && registrations.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
-                    <div className="inline-flex items-center gap-2">
-                      <RefreshCw className="w-4 h-4 animate-spin text-slate-500" />
-                      <span>Loading records…</span>
-                    </div>
-                  </td>
-                </tr>
+              {isFetching && registrations.length === 0 ? (
+                <TableLoadingRows rows={Math.min(Math.max(limit, 6), 10)} cols={7} />
               ) : loadError ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center">
@@ -916,9 +981,9 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                   return (
                     <tr
                       key={reg.id}
-                      className={`hover:bg-slate-50/70 transition-colors ${
+                      className={`transition-all hover:bg-slate-50/70 ${
                         isSelected ? 'bg-slate-100/70' : ''
-                      }`}
+                      } ${isBusy ? 'opacity-60' : ''}`}
                     >
                       <td className="py-3.5 px-4 text-center">
                         <input
@@ -1015,7 +1080,11 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
                               className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors border border-rose-200 disabled:opacity-40"
                               title="Reject"
                             >
-                              <XCircle className="w-3.5 h-3.5" />
+                              {isBusy ? (
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <XCircle className="w-3.5 h-3.5" />
+                              )}
                             </button>
                           )}
                           <button
@@ -1043,20 +1112,21 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
             <select
               value={limit}
               onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-              className="bg-white border border-slate-200 text-slate-700 rounded-lg px-2 py-1 text-xs font-medium"
+              disabled={isFetching}
+              className="bg-white border border-slate-200 text-slate-700 rounded-lg px-2 py-1 text-xs font-medium disabled:opacity-60"
             >
               <option value={10}>10</option>
               <option value={25}>25</option>
               <option value={50}>50</option>
               <option value={100}>100</option>
               <option value={200}>200</option>
-              <option value={300}>300</option>
             </select>
             <span>
               {totalCount === 0
                 ? '0 entries'
                 : `Showing ${(page - 1) * limit + 1}–${Math.min(page * limit, totalCount)} of ${totalCount} entries`}
               {totalParticipants > totalCount ? ` · ${totalParticipants} participants` : ''}
+              {isFetching ? ' · Updating…' : ''}
             </span>
           </div>
 
