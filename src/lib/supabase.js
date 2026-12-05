@@ -779,16 +779,12 @@ export const adminService = {
     }
 
     // Entry type filter.
-    // Always exclude non-leader team members from the main listing — they appear
-    // in the detail panel. This keeps the count accurate: 1 row = 1 entry.
     if (entryType === 'solo') {
       query = query.is('team_id', null);
     } else if (entryType === 'team') {
       query = query.not('team_id', 'is', null).eq('is_leader', true);
-    } else {
-      // 'all' — show one row per entry: solo rows + team leader rows only
-      query = query.or('team_id.is.null,is_leader.eq.true');
     }
+    // 'all' — return every row; visibleRows memo hides non-leader members in the UI
 
     const searchTerm = safeFilterText(search);
     if (searchTerm) {

@@ -47,6 +47,7 @@ function buildPageNumbers(current, total) {
 export default function AdminRegistrations({ initialFilterStatus = 'all', onNavigateToReports }) {
   const [registrations, setRegistrations] = useState([]);
   const [facets, setFacets] = useState({ universities: [], counts: {}, totalEntries: 0 });
+  const [ambassadors, setAmbassadors] = useState([]);
   const [tracks, setTracks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -79,6 +80,12 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
     action: null,
     isDestructive: false,
   });
+
+  const [toast, setToast] = useState(null);
+  const [loadError, setLoadError] = useState('');
+  const [actionPendingId, setActionPendingId] = useState(null);
+  const requestRef = useRef(0);
+  const silentRefreshRef = useRef(0);
 
   const refreshFacets = useCallback(async () => {
     try {
@@ -116,7 +123,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   }, []);
 
   const loadRegistrations = useCallback(async ({ silent = false } = {}) => {
-    const requestId = ++requestRef.current;
+    const requestId = ++silentRefreshRef.current;
     if (silent) setRefreshing(true);
     else setLoading(true);
 
@@ -126,7 +133,7 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
         status: statusFilter,
         eventSlug: eventFilter,
         university: universityFilter,
-        entry: entryFilter,
+        entryType: entryFilter,
         page,
         limit,
         sortBy,
@@ -134,10 +141,11 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
       });
 
       // A newer request started while this one was in flight.
-      if (requestId !== requestRef.current) return;
+      if (requestId !== silentRefreshRef.current) return;
 
       // If the current page fell past the end after a filter change, clamp it.
-      if (data.totalPages < page) {
+      // Guard: only clamp when there are actual pages (totalPages >= 1).
+      if (data.totalPages >= 1 && data.totalPages < page) {
         setPage(data.totalPages);
         return;
       }
@@ -149,14 +157,14 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
       setSelectedIds([]);
       setLoadError('');
     } catch (err) {
-      if (requestId === requestRef.current) {
+      if (requestId === silentRefreshRef.current) {
         console.error('Error fetching registrations from Supabase:', err);
         const message = describeAdminError(err, 'Could not load registrations. Please try again.');
         setLoadError(message);
         setToast({ type: 'error', message });
       }
     } finally {
-      if (requestId === requestRef.current) {
+      if (requestId === silentRefreshRef.current) {
         setLoading(false);
         setRefreshing(false);
       }
@@ -169,13 +177,9 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
 
     (async () => {
       try {
-        const [trackRows, facetData] = await Promise.all([
-          adminService.getTrackOverrides(),
-          adminService.getRegistrationFacets(),
-        ]);
+        const trackRows = await adminService.getTrackOverrides();
         if (!active) return;
         setTracks(mergeTracks(trackRows));
-        setFacets(facetData);
       } catch (err) {
         console.warn('Could not load registration lookups:', err);
       }
@@ -203,7 +207,42 @@ export default function AdminRegistrations({ initialFilterStatus = 'all', onNavi
   }, [searchInput]);
 
   useEffect(() => {
-    loadData();
+    let cancelled = false;
+    const requestId = ++requestRef.current;
+
+    setLoading(true);
+    adminService.getRegistrations({
+      search,
+      status: statusFilter,
+      eventSlug: eventFilter,
+      university: universityFilter,
+      entryType: entryFilter,
+      page,
+      limit,
+      sortBy,
+      sortOrder,
+    }).then((data) => {
+      if (cancelled || requestId !== requestRef.current) return;
+      if (data.totalPages > 0 && data.totalPages < page) {
+        setPage(data.totalPages);
+        return;
+      }
+      setRegistrations(data.items);
+      setTotalPages(data.totalPages);
+      setTotalCount(data.total);
+      setTotalParticipants(data.total);
+      setSelectedIds([]);
+      setLoadError('');
+    }).catch((err) => {
+      if (cancelled || requestId !== requestRef.current) return;
+      console.error('Error fetching registrations:', err);
+      const message = describeAdminError(err, 'Could not load registrations. Please try again.');
+      setLoadError(message);
+    }).finally(() => {
+      if (!cancelled && requestId === requestRef.current) setLoading(false);
+    });
+
+    return () => { cancelled = true; };
   }, [search, statusFilter, eventFilter, universityFilter, entryFilter, sortBy, sortOrder, page, limit]);
 
   // Load the full university list once at mount — never re-fetches when filters
