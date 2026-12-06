@@ -100,6 +100,13 @@ Run these files once in the Supabase SQL Editor, in this order:
 > project is being set up, prefer `supabase/schema.sql`, which now contains the
 > canonical definitions.
 
+> **Duplicate reference error?** If new registrations fail with
+> `duplicate key value violates unique constraint "idx_reg_reference"` (for
+> example `Key (reference)=(P-100) already exists`), run
+> `supabase/sync-references.sql` in the SQL Editor. It re-points the `P-`/`T-`
+> sequences at the highest existing number so the next entry gets a fresh one.
+> Safe to re-run.
+
 The anon key still cannot read or write the registration tables directly. Fresh
 projects can run `supabase/schema.sql` instead, which contains the canonical
 registration, team, admin and ambassador RPCs plus the tables and indexes they
