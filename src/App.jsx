@@ -15,6 +15,7 @@ const pageLoaders = {
   admin: () => import('./pages/admin/AdminPortal.jsx'),
   ambassador: () => import('./pages/ambassador/AmbassadorPortal.jsx'),
   ambassadorSetup: () => import('./pages/ambassador/AmbassadorSetup.jsx'),
+  eventLead: () => import('./pages/EventLeadPortal.jsx'),
 };
 
 // Warm the shared track + registration data as soon as the app module evaluates.
@@ -30,13 +31,14 @@ const FaqPage = lazy(pageLoaders.faq);
 const AdminPortal = lazy(pageLoaders.admin);
 const AmbassadorPortal = lazy(pageLoaders.ambassador);
 const AmbassadorSetup = lazy(pageLoaders.ambassadorSetup);
+const EventLeadPortal = lazy(pageLoaders.eventLead);
 
 export function prefetchPage(pageId) {
   const loader = pageLoaders[pageId];
   if (loader) loader();
 }
 
-const ROUTES = ['about', 'tracks', 'schedule', 'faq', 'admin', 'ambassador', 'ambassadorSetup'];
+const ROUTES = ['about', 'tracks', 'schedule', 'faq', 'admin', 'ambassador', 'ambassadorSetup', 'event-lead'];
 
 // Map a clean URL path to a page id (and optional event slug), with support for a deployed base path.
 function getRouteFromPath() {
@@ -60,6 +62,10 @@ function getRouteFromPath() {
 
   if (first === 'ambassador' && segments[1] === 'setup') {
     return { page: 'ambassadorSetup', eventSlug: '' };
+  }
+
+  if (first === 'event-lead') {
+    return { page: 'event-lead', eventSlug: '' };
   }
 
   return { page: ROUTES.includes(first) ? first : 'home', eventSlug: '' };
@@ -117,7 +123,7 @@ export default function App() {
 
   const isAdmin = activePage === 'admin';
   const isBareShell =
-    isAdmin || activePage === 'ambassador' || activePage === 'ambassadorSetup';
+    isAdmin || activePage === 'ambassador' || activePage === 'ambassadorSetup' || activePage === 'event-lead';
 
   const renderPage = () => {
     switch (activePage) {
@@ -154,6 +160,8 @@ export default function App() {
             onComplete={() => handleNavigate('ambassador', '/ambassador')}
           />
         );
+      case 'event-lead':
+        return <EventLeadPortal />;
       case 'home':
       default:
         return <HomePage onNavigate={handleNavigate} />;
