@@ -27,75 +27,37 @@ create unique index if not exists idx_reg_reference
   on public.registrations(reference) where reference is not null;
 
 -- ── 3. Backfill existing rows in creation order ────────────────────────────
--- Un-numbered rows are appended AFTER the highest number already in use, so a
--- re-run can never hand out a reference that is already taken.
-with base as (
-  select coalesce(
-    (select max((regexp_replace(reference, '^T-', ''))::bigint)
-       from public.teams where reference ~ '^T-[0-9]+$'),
-    0
-  ) as max_ref
-),
-numbered as (
-  select t.id,
-         'T-' || lpad((b.max_ref + row_number() over (order by t.created_at, t.id))::text, 3, '0') as ref
-  from public.teams t
-  cross join base b
-  where t.reference is null
+with numbered as (
+  select id, 'T-' || lpad((row_number() over (order by created_at, id))::text, 3, '0') as ref
+  from public.teams
+  where reference is null
 )
 update public.teams t
 set reference = n.ref
 from numbered n
 where t.id = n.id;
 
-with base as (
-  select coalesce(
-    (select max((regexp_replace(reference, '^P-', ''))::bigint)
-       from public.registrations where reference ~ '^P-[0-9]+$'),
-    0
-  ) as max_ref
-),
-numbered as (
-  select r.id,
-         'P-' || lpad((b.max_ref + row_number() over (order by r.created_at, r.id))::text, 3, '0') as ref
-  from public.registrations r
-  cross join base b
-  where r.reference is null
+with numbered as (
+  select id, 'P-' || lpad((row_number() over (order by created_at, id))::text, 3, '0') as ref
+  from public.registrations
+  where reference is null
 )
 update public.registrations r
 set reference = n.ref
 from numbered n
 where r.id = n.id;
 
--- Pin the sequences past the highest number actually used (not the row count,
--- which can be lower than the max when there are gaps).
-do $$
-declare
-  v_team_max bigint;
-  v_reg_max bigint;
-begin
-  select max((regexp_replace(reference, '^T-', ''))::bigint)
-    into v_team_max
-    from public.teams
-    where reference ~ '^T-[0-9]+$';
-
-  if v_team_max is null then
-    perform setval('public.teams_reference_seq', 1, false);
-  else
-    perform setval('public.teams_reference_seq', v_team_max, true);
-  end if;
-
-  select max((regexp_replace(reference, '^P-', ''))::bigint)
-    into v_reg_max
-    from public.registrations
-    where reference ~ '^P-[0-9]+$';
-
-  if v_reg_max is null then
-    perform setval('public.registrations_reference_seq', 1, false);
-  else
-    perform setval('public.registrations_reference_seq', v_reg_max, true);
-  end if;
-end $$;
+-- Pin the sequences past the highest number actually used.
+select setval(
+  'public.teams_reference_seq',
+  coalesce((select count(*) from public.teams where reference is not null), 0) + 1,
+  false
+);
+select setval(
+  'public.registrations_reference_seq',
+  coalesce((select count(*) from public.registrations where reference is not null), 0) + 1,
+  false
+);
 
 -- ── 4. Assign automatically on insert ──────────────────────────────────────
 alter table public.teams
