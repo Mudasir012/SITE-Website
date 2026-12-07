@@ -35,7 +35,7 @@ AS $$
     CASE
       WHEN r.team_id IS NOT NULL AND r.is_leader = TRUE THEN (
         SELECT jsonb_agg(
-          jsonb_build_object('full_name', m.full_name, 'reference', m.reference)
+          jsonb_build_object('full_name', m.full_name, 'reference', m.reference, 'phone', m.phone)
           ORDER BY m.is_leader DESC, m.created_at ASC
         )
         FROM public.registrations m
