@@ -319,17 +319,23 @@ function Dashboard({ lead, onLogout }) {
                       <td className="px-4 py-3 text-slate-600 max-w-[220px]">
                         {members.length > 0 ? (
                           <div className="flex flex-col gap-1">
-                            {members.map((m, i) => (
-                              <div key={i} className="text-[11px]">
-                                <span className="font-semibold text-slate-700">
-                                  {m.reference && <span className="font-mono text-slate-400 mr-1">{m.reference}</span>}
-                                  {m.full_name}
-                                </span>
-                                {m.phone && (
-                                  <span className="ml-1.5 font-mono text-slate-400">{m.phone}</span>
-                                )}
-                              </div>
-                            ))}
+                            {members.map((m, i) => {
+                              const isRowLead =
+                                m.reference && p.reference
+                                  ? m.reference === p.reference
+                                  : m.full_name === p.full_name && m.phone === p.phone;
+                              return (
+                                <div key={i} className="text-[11px]">
+                                  <span className="font-semibold text-slate-700">
+                                    {m.reference && <span className="font-mono text-slate-400 mr-1">{m.reference}</span>}
+                                    {m.full_name}
+                                  </span>
+                                  {m.phone && !isRowLead && (
+                                    <span className="ml-1.5 font-mono text-slate-400">{m.phone}</span>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         ) : (
                           <span className="text-slate-300">—</span>
