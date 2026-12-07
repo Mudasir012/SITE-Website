@@ -48,41 +48,60 @@ export function exportCsv(reportId, result) {
   }
 
   if (reportId === 'master') {
-    download(
-      `CITE_Registrations_${stamp()}.csv`,
-      [
-        'Participant ID',
-        'Participant',
-        'Email',
-        'Phone',
-        'CNIC',
-        'Institution',
-        'Track',
-        'Entry type',
-        'Team reference',
-        'Team size',
-        'Ambassador',
-        'Status',
-        'Reviewed at',
-        'Registered at',
-      ],
-      result.map((row) => [
-        row.reference,
-        row.participant,
-        row.email,
-        row.phone,
-        row.cnic,
-        row.institution,
-        row.track,
-        row.role,
-        row.teamReference,
-        row.teamSize,
-        row.ambassador,
-        STATUS_LABEL[row.status] || row.status,
-        dateLabel(row.endorsedAt),
-        dateLabel(row.registeredAt),
-      ])
-    );
+    const totalEntries = result.length;
+    const totalTeams = result.filter((r) => r.role === 'Team').length;
+    const totalSolos = result.filter((r) => r.role === 'Solo').length;
+    const totalMembers = result.reduce((acc, r) => acc + (r.role === 'Team' ? (r.teamSize || 1) : 1), 0);
+
+    const headers = [
+      'Index',
+      'Participant ID',
+      'Team Ref',
+      'Lead / Participant',
+      'Email',
+      'Phone',
+      'CNIC',
+      'Institution',
+      'Track',
+      'Entry Type',
+      'Team Size',
+      'Team Members',
+      'Member Emails',
+      'Ambassador',
+      'Status',
+      'Reviewed At',
+      'Registered At',
+    ];
+
+    const dataRows = result.map((row, idx) => [
+      idx + 1,
+      row.reference,
+      row.teamReference || '',
+      row.participant,
+      row.email,
+      row.phone,
+      row.cnic,
+      row.institution,
+      row.track,
+      row.role,
+      row.role === 'Team' ? row.teamSize : 1,
+      row.memberNames || '',
+      row.memberEmails || '',
+      row.ambassador,
+      STATUS_LABEL[row.status] || row.status,
+      dateLabel(row.endorsedAt),
+      dateLabel(row.registeredAt),
+    ]);
+
+    // Summary rows at the bottom
+    dataRows.push([]);
+    dataRows.push(['SUMMARY', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+    dataRows.push(['Total Entries', totalEntries, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+    dataRows.push(['Total Teams', totalTeams, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+    dataRows.push(['Total Solos', totalSolos, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+    dataRows.push(['Total Members (all individuals)', totalMembers, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '']);
+
+    download(`CITE_Registrations_${stamp()}.csv`, headers, dataRows);
     return true;
   }
 
