@@ -30,21 +30,36 @@ const HOUR_MS = 3_600_000;
 export async function loadReportData(filters = {}) {
   if (!supabase) return null;
 
-  const [regsRes, teamsRes, ambRes, tracksRes] = await Promise.all([
-    supabase.from('registrations').select('*').is('deleted_at', null),
-    supabase.from('teams').select('*').is('deleted_at', null),
-    supabase.from('ambassadors').select('*').is('deleted_at', null),
-    supabase.from('event_tracks').select('*').is('deleted_at', null),
+  /**
+   * Fetch ALL rows from a table by paging in chunks of 1000.
+   * PostgREST caps responses at max-rows (default 1000) so a single
+   * select() silently truncates when the table grows past that limit.
+   */
+  async function fetchAll(table, query = '*', extraFilter = (q) => q) {
+    const PAGE = 1000;
+    let all = [];
+    let from = 0;
+
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const q = extraFilter(
+        supabase.from(table).select(query).range(from, from + PAGE - 1)
+      );
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      all = all.concat(data || []);
+      if (!data || data.length < PAGE) break;
+      from += PAGE;
+    }
+    return all;
+  }
+
+  const [registrations, teams, ambassadors, tracks] = await Promise.all([
+    fetchAll('registrations', '*', (q) => q.is('deleted_at', null)),
+    fetchAll('teams', '*', (q) => q.is('deleted_at', null)),
+    fetchAll('ambassadors', '*', (q) => q.is('deleted_at', null)),
+    fetchAll('event_tracks', '*', (q) => q.is('deleted_at', null)),
   ]);
-
-  const firstError =
-    regsRes.error || teamsRes.error || ambRes.error || tracksRes.error;
-  if (firstError) throw new Error(firstError.message);
-
-  const registrations = regsRes.data || [];
-  const teams = teamsRes.data || [];
-  const ambassadors = ambRes.data || [];
-  const tracks = tracksRes.data || [];
 
   const teamsById = new Map(teams.map((t) => [t.id, t]));
   const ambassadorsByCode = new Map(

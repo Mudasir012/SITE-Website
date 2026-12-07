@@ -638,10 +638,10 @@ export const adminService = {
       { data: auditLogs },
       { data: settings },
     ] = await Promise.all([
-      supabase.from('registrations').select('*').is('deleted_at', null),
-      supabase.from('event_tracks').select('slug, title, capacity').is('deleted_at', null),
-      supabase.from('teams').select('*').is('deleted_at', null),
-      supabase.from('ambassadors').select('*').is('deleted_at', null),
+      supabase.from('registrations').select('*').is('deleted_at', null).limit(5000),
+      supabase.from('event_tracks').select('slug, title, capacity').is('deleted_at', null).limit(100),
+      supabase.from('teams').select('*').is('deleted_at', null).limit(2000),
+      supabase.from('ambassadors').select('*').is('deleted_at', null).limit(500),
       supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(8),
       supabase.from('site_settings').select('registration_open').eq('id', 1).maybeSingle(),
     ]);
