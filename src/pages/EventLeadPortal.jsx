@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { LogIn, RefreshCw, Users, CheckCircle, Trophy, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabase.js';
+import { summarizeEventLeadParticipants } from '../lib/eventLead.js';
 
 // ── Credentials — one account per event lead ─────────────────────────────────
 // username = email-style string (not a real email, never sent anywhere)
@@ -172,16 +173,7 @@ function Dashboard({ lead, onLogout }) {
       if (err) throw err;
 
       const rows = data || [];
-      const solos = rows.filter((r) => !r.team_id);
-      const teamMembers = rows.filter((r) => r.team_id);
-      const teamIds = new Set(teamMembers.map((r) => r.team_id));
-
-      setStats({
-        total: rows.length,
-        solos: solos.length,
-        teamCount: teamIds.size,
-        teamMembers: teamMembers.length,
-      });
+      setStats(summarizeEventLeadParticipants(rows));
       setParticipants(rows);
     } catch (e) {
       setError(e.message || 'Could not load data.');
@@ -200,19 +192,19 @@ function Dashboard({ lead, onLogout }) {
   return (
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900">
       {/* Header */}
-      <header className="sticky top-0 z-10 bg-white border-b border-slate-200 shadow-sm px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-10 bg-white border-b border-slate-200 shadow-sm px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-3">
           <img
             src={`${import.meta.env.BASE_URL}CUI%20Logo.png`}
             alt="CUI"
-            className="h-8 w-8 object-contain"
+            className="h-8 w-8 shrink-0 object-contain"
           />
-          <div>
-            <div className="text-sm font-bold text-slate-900 leading-tight">{lead.name}</div>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-bold text-slate-900 leading-tight">{lead.name}</div>
             <div className="text-[10px] text-slate-500 font-medium">CITE 2026 · Event Lead View</div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             onClick={load}
             className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 transition-colors"
@@ -229,23 +221,23 @@ function Dashboard({ lead, onLogout }) {
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto p-4 sm:p-6 space-y-5">
+      <main className="max-w-6xl mx-auto p-4 sm:p-6 space-y-5">
 
         {/* Stat cards */}
         {!loading && stats && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
             {[
               { label: 'Total Approved', value: stats.total, icon: CheckCircle, accent: 'text-emerald-600', bg: 'bg-emerald-50 border-emerald-200' },
               { label: 'Solo Entries', value: stats.solos, icon: Users, accent: 'text-slate-600', bg: 'bg-slate-50 border-slate-200' },
               { label: 'Teams', value: stats.teamCount, icon: Trophy, accent: 'text-blue-600', bg: 'bg-blue-50 border-blue-200' },
               { label: 'Team Members', value: stats.teamMembers, icon: Users, accent: 'text-violet-600', bg: 'bg-violet-50 border-violet-200' },
             ].map(({ label, value, icon: Icon, accent, bg }) => (
-              <div key={label} className={`rounded-2xl border p-5 shadow-sm ${bg}`}>
+              <div key={label} className={`rounded-2xl border p-4 sm:p-5 shadow-sm ${bg}`}>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
-                  <Icon className={`h-4 w-4 ${accent}`} />
+                  <Icon className={`h-4 w-4 shrink-0 ${accent}`} />
                 </div>
-                <div className={`text-3xl font-black tabular-nums ${accent}`}>{value}</div>
+                <div className={`text-2xl sm:text-3xl font-black tabular-nums ${accent}`}>{value}</div>
               </div>
             ))}
           </div>
@@ -253,13 +245,20 @@ function Dashboard({ lead, onLogout }) {
 
         {/* Participant table */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">
-              Approved Participants
+          <div className="px-4 sm:px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-slate-900 flex flex-wrap items-center gap-2">
+              <span>Approved Participants</span>
               {stats && (
-                <span className="ml-2 text-xs font-mono font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full border border-slate-200">
-                  {stats.total}
-                </span>
+                <>
+                  <span className="text-xs font-mono font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full border border-slate-200">
+                    {stats.total}
+                  </span>
+                  {stats.entries !== stats.total && (
+                    <span className="text-xs font-mono font-semibold bg-slate-50 text-slate-500 px-2 py-0.5 rounded-full border border-slate-200">
+                      {stats.entries} {stats.entries === 1 ? 'Entry' : 'Entries'}
+                    </span>
+                  )}
+                </>
               )}
             </h2>
           </div>
@@ -280,13 +279,14 @@ function Dashboard({ lead, onLogout }) {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[600px]">
+              <table className="w-full text-left text-xs min-w-[780px]">
                 <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   <tr>
                     <th className="px-4 py-3">#</th>
                     <th className="px-4 py-3">Ref</th>
                     <th className="px-4 py-3">Name</th>
                     <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Phone</th>
                     <th className="px-4 py-3">University</th>
                     <th className="px-4 py-3">Entry</th>
                     <th className="px-4 py-3">Team Members</th>
@@ -307,6 +307,7 @@ function Dashboard({ lead, onLogout }) {
                         )}
                       </td>
                       <td className="px-4 py-3 font-mono text-slate-500">{p.user_email}</td>
+                      <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">{p.phone || '—'}</td>
                       <td className="px-4 py-3 text-slate-600">{p.university || '—'}</td>
                       <td className="px-4 py-3">
                         {p.team_id ? (
